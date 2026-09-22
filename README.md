@@ -71,24 +71,24 @@ Please pay special attention to:
 
 Use this format when possible:
 
-**Where:**  
+**Where:**
 Example: `Training Level — Ability Tutorial`
 
-**What happened:**  
+**What happened:**
 Describe the bug.
 
-**What should happen:**  
+**What should happen:**
 Describe the expected behavior.
 
 **Steps to reproduce:**
-1. 
-2. 
-3. 
+1.
+2.
+3.
 
-**Screenshot / video:**  
+**Screenshot / video:**
 Attach if possible.
 
-**Settings:**  
+**Settings:**
 Mention Camera Lock, key rebinding, or other relevant settings.
 
 ## Project Status
