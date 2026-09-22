@@ -172,3 +172,4 @@ out/
 .env
 .env.*
 /.learnings/
+/release/
