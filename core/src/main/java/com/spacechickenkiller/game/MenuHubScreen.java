@@ -1,0 +1,207 @@
+package com.spacechickenkiller.game;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.Screen;
+import com.badlogic.gdx.files.FileHandle;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFontParameter;
+import com.badlogic.gdx.scenes.scene2d.Group;
+import com.badlogic.gdx.scenes.scene2d.InputEvent;
+import com.badlogic.gdx.scenes.scene2d.InputListener;
+import com.badlogic.gdx.scenes.scene2d.Stage;
+import com.badlogic.gdx.scenes.scene2d.Touchable;
+import com.badlogic.gdx.scenes.scene2d.ui.Image;
+import com.badlogic.gdx.scenes.scene2d.ui.Label;
+import com.badlogic.gdx.scenes.scene2d.actions.Actions;
+import com.badlogic.gdx.utils.Align;
+import com.badlogic.gdx.math.Interpolation;
+import com.badlogic.gdx.utils.ScreenUtils;
+import com.badlogic.gdx.utils.viewport.FitViewport;
+
+/** One persistent menu surface; future slides move pages inside this screen. */
+public class MenuHubScreen implements Screen {
+    public static final float WIDTH = 1600f, HEIGHT = 900f;
+    private static final float TRANSITION_DURATION = .45f;
+    private static final float SUBMENU_ENTRANCE_DURATION = .40f;
+    private final Stage stage = new Stage(new FitViewport(WIDTH, HEIGHT));
+    private final Group pageLayer = new Group();
+    private final Group logoLayer = new Group();
+    private final Group cornerHudLayer = new Group();
+    private final Image fadeOverlay;
+    private final Main game;
+    private final Texture background;
+    private final Texture pixel;
+    private final BitmapFont pageTitleFont;
+    private final BitmapFont pageButtonFont;
+    private final BitmapFont hudLargeFont;
+    private final BitmapFont hudMediumFont;
+    private final BitmapFont hudSmallFont;
+    private Texture logo;
+    private final Texture backNormal, backHover, backPressed;
+    private final MainMenuPage mainPage;
+    private final LevelChoosePage levelPage;
+    private final CharacterSelectPage characterPage;
+    private final SettingsPage settingsPage;
+    private final GameSettings settings;
+    private Group currentPage;
+    private boolean transitioning;
+
+    public MenuHubScreen(Main game) {
+        this.game = game;
+        settings = game.getSettings();
+        pixel = pixel();
+        background = loadBackground();
+        Image image = new Image(background); image.setFillParent(true); image.setTouchable(Touchable.disabled); stage.addActor(image);
+        pageTitleFont = font("ui/fonts/menu.ttf", 42); pageButtonFont = font("ui/fonts/menu.ttf", 24);
+        hudLargeFont = font("ui/fonts/hud.ttf", 24); hudMediumFont = font("ui/fonts/hud.ttf", 22); hudSmallFont = font("ui/fonts/hud.ttf", 18);
+        buildFixedLayers();
+        logoLayer.setSize(WIDTH, HEIGHT); cornerHudLayer.setSize(WIDTH, HEIGHT); pageLayer.setSize(WIDTH, HEIGHT);
+        logoLayer.setTouchable(Touchable.disabled); cornerHudLayer.setTouchable(Touchable.disabled); pageLayer.setTouchable(Touchable.childrenOnly);
+        stage.addActor(logoLayer); stage.addActor(pageLayer); stage.addActor(cornerHudLayer);
+        fadeOverlay = new Image(pixel);
+        fadeOverlay.setFillParent(true);
+        fadeOverlay.setColor(0f, 0f, 0f, 0f);
+        fadeOverlay.setVisible(false);
+        fadeOverlay.setTouchable(Touchable.disabled);
+        stage.addActor(fadeOverlay);
+        stage.addListener(new InputListener() { @Override public boolean keyDown(InputEvent event, int keycode) {
+            if (transitioning) return true;
+            if (currentPage == settingsPage && settingsPage.handleKeyDown(keycode)) return true;
+            if (keycode == Input.Keys.ESCAPE && currentPage != mainPage) { showMainMenu(); return true; }
+            return false;
+        } });
+        backNormal = texture("ui/buttons/back_normal.png"); backHover = texture("ui/buttons/back_hover.png"); backPressed = texture("ui/buttons/back_pressed.png");
+        mainPage = new MainMenuPage(this); levelPage = new LevelChoosePage(this);
+        characterPage = new CharacterSelectPage(this); settingsPage = new SettingsPage(this);
+        pageLayer.addActor(mainPage); pageLayer.addActor(levelPage); pageLayer.addActor(characterPage); pageLayer.addActor(settingsPage);
+        initializePages();
+    }
+    private void initializePages() {
+        mainPage.setPosition(0f, 0f);
+        mainPage.setVisible(true);
+        mainPage.setTouchable(Touchable.childrenOnly);
+        for (Group page : new Group[] {levelPage, characterPage, settingsPage}) {
+            page.setPosition(WIDTH, 0f);
+            page.setVisible(false);
+            page.setTouchable(Touchable.disabled);
+        }
+        cornerHudLayer.getColor().a = 1f;
+        cornerHudLayer.setVisible(true);
+        currentPage = mainPage;
+    }
+    public void showMainMenu() {
+        if (transitioning || currentPage == mainPage) return;
+        if (currentPage == settingsPage) settingsPage.cancelRebinding();
+        transitionBack();
+    }
+    /** Gameplay exits the menu through a black fade, not the submenu slide system. */
+    public void showStartGame() {
+        if (transitioning || currentPage != mainPage) return;
+        transitioning = true;
+        mainPage.setTouchable(Touchable.disabled);
+        fadeOverlay.clearActions();
+        fadeOverlay.getColor().a = 0f;
+        fadeOverlay.setVisible(true);
+        fadeOverlay.addAction(Actions.sequence(
+            Actions.fadeIn(.7f, Interpolation.fade),
+            Actions.run(() -> game.setScreen(new TutorialBattleScreen(game)))
+        ));
+    }
+    public void showLevelChoose() { showSubmenu(levelPage); }
+    public void showCharacterSelect() { showSubmenu(characterPage); }
+    public void showSettings() { showSubmenu(settingsPage); }
+
+    private void showSubmenu(Group incomingPage) {
+        if (transitioning || currentPage != mainPage) return;
+        transitioning = true;
+        prepareForTransition(mainPage, incomingPage, WIDTH);
+        cornerHudLayer.clearActions();
+        cornerHudLayer.setVisible(true);
+        cornerHudLayer.addAction(Actions.sequence(Actions.fadeOut(TRANSITION_DURATION), Actions.visible(false)));
+        mainPage.playExitAnimation(() -> beginSubmenuEntrance(incomingPage));
+    }
+
+    /** The submenu waits until the final EXIT button has cleared the left edge. */
+    private void beginSubmenuEntrance(Group incomingPage) {
+        mainPage.setVisible(false);
+        mainPage.setPosition(-WIDTH, 0f);
+        mainPage.resetButtonPositions();
+        incomingPage.addAction(Actions.sequence(
+            Actions.moveTo(0f, 0f, SUBMENU_ENTRANCE_DURATION, Interpolation.pow3Out),
+            Actions.run(() -> finishForward(incomingPage))));
+    }
+
+    private void transitionBack() {
+        Group outgoingPage = currentPage;
+        transitioning = true;
+        prepareForTransition(outgoingPage, mainPage, -WIDTH);
+        mainPage.resetButtonPositions();
+        cornerHudLayer.clearActions();
+        cornerHudLayer.getColor().a = 0f;
+        cornerHudLayer.setVisible(true);
+        cornerHudLayer.addAction(Actions.fadeIn(TRANSITION_DURATION));
+        outgoingPage.addAction(Actions.moveTo(WIDTH, 0f, TRANSITION_DURATION, Interpolation.pow3Out));
+        mainPage.addAction(Actions.sequence(
+            Actions.moveTo(0f, 0f, TRANSITION_DURATION, Interpolation.pow3Out),
+            Actions.run(() -> finishBack(outgoingPage))));
+    }
+
+    private void prepareForTransition(Group outgoingPage, Group incomingPage, float incomingX) {
+        outgoingPage.clearActions();
+        incomingPage.clearActions();
+        outgoingPage.setVisible(true);
+        outgoingPage.setTouchable(Touchable.disabled);
+        incomingPage.setPosition(incomingX, 0f);
+        incomingPage.setVisible(true);
+        incomingPage.setTouchable(Touchable.disabled);
+    }
+
+    private void finishForward(Group incomingPage) {
+        mainPage.setPosition(-WIDTH, 0f);
+        mainPage.setVisible(false);
+        currentPage = incomingPage;
+        incomingPage.setTouchable(Touchable.childrenOnly);
+        transitioning = false;
+    }
+
+    private void finishBack(Group outgoingPage) {
+        outgoingPage.setPosition(WIDTH, 0f);
+        outgoingPage.setVisible(false);
+        currentPage = mainPage;
+        mainPage.setTouchable(Touchable.childrenOnly);
+        transitioning = false;
+    }
+    public Texture pixelTexture() { return pixel; }
+    public GameSettings settings() { return settings; }
+    public BitmapFont pageTitleFont() { return pageTitleFont; }
+    public BitmapFont pageButtonFont() { return pageButtonFont; }
+    public Texture backNormal() { return backNormal; } public Texture backHover() { return backHover; } public Texture backPressed() { return backPressed; }
+    @Override public void show() {
+        Gdx.input.setInputProcessor(stage);
+        if (!fadeOverlay.isVisible()) {
+            fadeOverlay.clearActions();
+            fadeOverlay.setVisible(true);
+            fadeOverlay.getColor().a = 1f;
+            fadeOverlay.addAction(Actions.sequence(Actions.fadeOut(.7f, Interpolation.fade), Actions.visible(false)));
+        }
+    }
+    @Override public void render(float delta) { ScreenUtils.clear(0.005f, 0.015f, 0.05f, 1f); stage.act(delta); stage.draw(); }
+    @Override public void resize(int w, int h) { stage.getViewport().update(w,h,true); }
+    @Override public void pause() { } @Override public void resume() { } @Override public void hide() { if (Gdx.input.getInputProcessor() == stage) Gdx.input.setInputProcessor(null); }
+    @Override public void dispose() { stage.dispose(); background.dispose(); pixel.dispose(); if(logo!=null)logo.dispose(); pageTitleFont.dispose(); pageButtonFont.dispose(); hudLargeFont.dispose(); hudMediumFont.dispose(); hudSmallFont.dispose(); dispose(backNormal); dispose(backHover); dispose(backPressed); mainPage.disposePage(); settingsPage.disposePage(); }
+    private void dispose(Texture t) { if(t != null) t.dispose(); }
+    private Texture texture(String path) { FileHandle f=Gdx.files.internal(path); return f.exists()?new Texture(f):null; }
+    private Texture pixel() { Pixmap p=new Pixmap(1,1,Pixmap.Format.RGBA8888); p.setColor(Color.WHITE); p.fill(); Texture t=new Texture(p); p.dispose(); return t; }
+    private Texture loadBackground() { FileHandle f=Gdx.files.internal("ui/main_menu_background.png"); if(f.exists()) return new Texture(f); Pixmap p=new Pixmap((int)WIDTH,(int)HEIGHT,Pixmap.Format.RGBA8888); p.setColor(0.005f,0.02f,0.08f,1); p.fill(); Texture t=new Texture(p); p.dispose(); return t; }
+    private BitmapFont font(String path,int size) { FileHandle f=Gdx.files.internal(path); if(!f.exists()) return new BitmapFont(); FreeTypeFontGenerator g=new FreeTypeFontGenerator(f); try { FreeTypeFontParameter p=new FreeTypeFontParameter(); p.size=size; p.minFilter=Texture.TextureFilter.Linear; p.magFilter=Texture.TextureFilter.Linear; return g.generateFont(p); } finally { g.dispose(); } }
+    private void buildFixedLayers() {
+        FileHandle f=Gdx.files.internal("ui/logo.png"); if(f.exists()){ logo=new Texture(f); Image i=new Image(logo); i.setBounds(460,645,680,210); i.setTouchable(Touchable.disabled); logoLayer.addActor(i); }
+        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addHud("v1.0",1505,45,hudSmallFont);
+    }
+    private void addHud(String text,float x,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.setPosition(x,y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }
+}
