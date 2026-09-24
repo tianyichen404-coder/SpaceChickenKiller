@@ -71,7 +71,8 @@ jobs:
           if-no-files-found: error
   publish:
     # This exact opt-in commit message is added only after reviewing a successful build.
-    if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: publish v0.2.0-roguelike-test')
+    if: >-
+      github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: publish v0.2.0-roguelike-test')
     needs: [verify, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
