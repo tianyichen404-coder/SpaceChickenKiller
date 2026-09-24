@@ -99,17 +99,19 @@ public class MenuHubScreen implements Screen {
         if (currentPage == settingsPage) settingsPage.cancelRebinding();
         transitionBack();
     }
-    /** Gameplay exits the menu through a black fade, not the submenu slide system. */
-    public void showStartGame() {
-        if (transitioning || currentPage != mainPage) return;
+    /** START GAME keeps its training shortcut; Level Select also offers expeditions. */
+    public void showStartGame() { launchBattle(false); }
+    public void launchBattle(final boolean rogue) {
+        if (transitioning) return;
         transitioning = true;
-        mainPage.setTouchable(Touchable.disabled);
+        currentPage.setTouchable(Touchable.disabled);
         fadeOverlay.clearActions();
         fadeOverlay.getColor().a = 0f;
         fadeOverlay.setVisible(true);
         fadeOverlay.addAction(Actions.sequence(
             Actions.fadeIn(.7f, Interpolation.fade),
-            Actions.run(() -> game.setScreen(new TutorialBattleScreen(game)))
+            Actions.run(() -> Gdx.app.postRunnable(() ->
+                game.setScreen(rogue ? new RogueBattleScreen(game) : new TutorialBattleScreen(game))))
         ));
     }
     public void showLevelChoose() { showSubmenu(levelPage); }
@@ -205,3 +207,4 @@ public class MenuHubScreen implements Screen {
     }
     private void addHud(String text,float x,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.setPosition(x,y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }
 }
+

@@ -1,0 +1,263 @@
+package com.spacechickenkiller.game;
+
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.Input;
+import com.badlogic.gdx.InputAdapter;
+import com.badlogic.gdx.ScreenAdapter;
+import com.badlogic.gdx.graphics.Color;
+import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
+import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.math.Vector2;
+import com.badlogic.gdx.utils.Align;
+import com.badlogic.gdx.utils.ScreenUtils;
+import com.badlogic.gdx.utils.viewport.FitViewport;
+
+/** A separate expedition screen: training and its saved progress remain owned by the tutorial. */
+public final class RogueBattleScreen extends ScreenAdapter {
+    private static final float W = 1600, H = 900, STEP = 1f / 120;
+    private static final Color CYAN = new Color(.35f, .88f, 1, 1);
+    private final Main game;
+    private final GameSettings settings;
+    final RogueRun run;
+    private final OrthographicCamera camera = new OrthographicCamera();
+    private final FitViewport world = new FitViewport(W, H, camera);
+    private final FitViewport hud = new FitViewport(W, H);
+    private final ShapeRenderer shapes = new ShapeRenderer();
+    private final SpriteBatch batch = new SpriteBatch();
+    private final BitmapFont small = font(22), normal = font(29), title = font(56);
+    private final Vector2 pointer = new Vector2();
+    private final InputAdapter input;
+    private float accumulator;
+    private boolean navigationQueued;
+
+    public RogueBattleScreen(Main game) {
+        this.game = game; settings = game.getSettings(); run = new RogueRun(System.nanoTime());
+        camera.position.set(run.x, run.y, 0); camera.update();
+        input = new InputAdapter() {
+            @Override public boolean keyDown(int key) {
+                if (navigationQueued) return true;
+                if (key == Input.Keys.ESCAPE || key == settings.getKeyBinding(GameSettings.KeyBinding.PAUSE)) {
+                    run.togglePause(); accumulator = 0; return true;
+                }
+                // Upgrade selection is mouse-only so number-key movement bindings cannot select a card accidentally.
+                return false;
+            }
+            @Override public boolean touchDown(int sx, int sy, int p, int button) {
+                if (button != Input.Buttons.LEFT || navigationQueued || !inside(sx, sy)) return false;
+                if (run.state == RogueRun.State.PLAYING) { aim(sx, sy); return true; }
+                hud.unproject(pointer.set(sx, sy));
+                if (run.state == RogueRun.State.UPGRADE) {
+                    for (int i = 0; i < run.choices.size(); i++) {
+                        if (hit(190 + i * 415, 285, 390, 280)) { run.choose(i); accumulator = 0; break; }
+                    }
+                } else if (run.state == RogueRun.State.PAUSED) {
+                    if (hit(565, 435, 470, 65)) run.togglePause();
+                    else if (hit(565, 340, 470, 65)) navigate(true);
+                    else if (hit(565, 245, 470, 65)) navigate(false);
+                } else {
+                    if (hit(565, 340, 470, 65)) navigate(true);
+                    else if (hit(565, 245, 470, 65)) navigate(false);
+                }
+                return true;
+            }
+            @Override public boolean touchDragged(int x, int y, int pointerIndex) {
+                if (run.state == RogueRun.State.PLAYING && inside(x, y)) aim(x, y);
+                return true;
+            }
+        };
+    }
+    private void navigate(final boolean restart) {
+        navigationQueued = true;
+        Gdx.app.postRunnable(() -> game.setScreen(restart ? new RogueBattleScreen(game) : new MenuHubScreen(game)));
+    }
+    private boolean inside(int x, int y) {
+        int bottom = Gdx.graphics.getHeight() - y;
+        return x >= hud.getScreenX() && x < hud.getScreenX() + hud.getScreenWidth()
+            && bottom >= hud.getScreenY() && bottom < hud.getScreenY() + hud.getScreenHeight();
+    }
+    private boolean hit(float x, float y, float w, float h) {
+        return pointer.x >= x && pointer.x <= x + w && pointer.y >= y && pointer.y <= y + h;
+    }
+    private void aim(int x, int y) {
+        world.unproject(pointer.set(x, y));
+        run.angle = (float)Math.atan2(pointer.y - run.y, pointer.x - run.x);
+    }
+    private boolean held(GameSettings.KeyBinding key) { return Gdx.input.isKeyPressed(settings.getKeyBinding(key)); }
+    @Override public void show() { Gdx.input.setInputProcessor(input); }
+    @Override public void render(float delta) {
+        if (navigationQueued) return;
+        if (run.state == RogueRun.State.PLAYING) {
+            accumulator += Math.min(delta, .1f);
+            float mx = (held(GameSettings.KeyBinding.MOVE_RIGHT) ? 1 : 0) - (held(GameSettings.KeyBinding.MOVE_LEFT) ? 1 : 0);
+            float my = (held(GameSettings.KeyBinding.MOVE_UP) ? 1 : 0) - (held(GameSettings.KeyBinding.MOVE_DOWN) ? 1 : 0);
+            while (accumulator >= STEP && run.state == RogueRun.State.PLAYING) {
+                run.update(STEP, mx, my, settings.isAutoFireEnabled() || held(GameSettings.KeyBinding.SHOOT), held(GameSettings.KeyBinding.ABILITY));
+                accumulator -= STEP;
+            }
+        } else accumulator = 0;
+        float follow = settings.isCameraLockEnabled() ? 1 : 1 - (float)Math.exp(-8 * Math.min(delta, .1f));
+        camera.position.x += (run.x - camera.position.x) * follow;
+        camera.position.y += (run.y - camera.position.y) * follow;
+        camera.position.x = RogueRun.clamp(camera.position.x, W / 2, RogueRun.ARENA_W - W / 2);
+        camera.position.y = RogueRun.clamp(camera.position.y, H / 2, RogueRun.ARENA_H - H / 2);
+        if (run.state == RogueRun.State.PLAYING && run.invulnerable > 1.1f && settings.getScreenShake() != GameSettings.ScreenShake.OFF) {
+            float amount = settings.getScreenShake() == GameSettings.ScreenShake.HIGH ? 6 : 2;
+            camera.position.x += (float)Math.sin(run.elapsed * 95) * amount;
+        }
+        camera.update();
+        ScreenUtils.clear(.012f, .019f, .048f, 1);
+        world.apply(); drawWorld();
+        hud.apply(); drawHud();
+    }
+    private void drawWorld() {
+        shapes.setProjectionMatrix(camera.combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        for (int i = 0; i < 300; i++) {
+            float x = (i * 997 % 3000), y = (i * 541 % 2200);
+            shapes.setColor(.15f + i % 3 * .07f, .25f + i % 3 * .07f, .43f, 1);
+            shapes.circle(x, y, i % 4 == 0 ? 2 : 1, 6);
+        }
+        shapes.setColor(.05f, .14f, .21f, 1);
+        for (int x = 0; x <= RogueRun.ARENA_W; x += 150) shapes.rect(x, 0, 1, RogueRun.ARENA_H);
+        for (int y = 0; y <= RogueRun.ARENA_H; y += 150) shapes.rect(0, y, RogueRun.ARENA_W, 1);
+        shapes.setColor(CYAN);
+        shapes.rect(0, 0, RogueRun.ARENA_W, 4); shapes.rect(0, RogueRun.ARENA_H - 4, RogueRun.ARENA_W, 4);
+        shapes.rect(0, 0, 4, RogueRun.ARENA_H); shapes.rect(RogueRun.ARENA_W - 4, 0, 4, RogueRun.ARENA_H);
+        for (RogueRun.Pickup p : run.pickups) {
+            if (p.heart) { shapes.setColor(1, .36f, .5f, 1); shapes.rect(p.x - 3, p.y - 10, 6, 20); shapes.rect(p.x - 10, p.y - 3, 20, 6); }
+            else { shapes.setColor(.3f, 1, .73f, 1); shapes.triangle(p.x, p.y + 8, p.x - 6, p.y, p.x + 6, p.y); shapes.triangle(p.x, p.y - 8, p.x - 6, p.y, p.x + 6, p.y); }
+        }
+        for (RogueRun.Enemy e : run.enemies) {
+            if (e.warning > 0) { shapes.setColor(.7f, .24f, .12f, 1); shapes.circle(e.x, e.y, 7, 12); continue; }
+            if (e.kind == RogueRun.Kind.SHOOTER) shapes.setColor(.8f, .48f, 1, 1);
+            else if (e.kind == RogueRun.Kind.TANK) shapes.setColor(1, .64f, .23f, 1);
+            else if (e.kind == RogueRun.Kind.BOSS) shapes.setColor(1, .25f, .38f, 1);
+            else shapes.setColor(.95f, .9f, .68f, 1);
+            shapes.circle(e.x, e.y, e.radius, 24);
+            // Tiny comb and beak make the placeholder chickens readable without requiring final art.
+            shapes.setColor(1, .3f, .33f, 1); shapes.circle(e.x, e.y + e.radius * .9f, e.radius * .22f, 8);
+            shapes.setColor(1, .64f, .13f, 1); shapes.triangle(e.x - 6, e.y - 3, e.x + 6, e.y - 3, e.x, e.y - 13);
+            shapes.setColor(.06f, .06f, .1f, 1); shapes.circle(e.x - e.radius * .32f, e.y + 4, 3, 8); shapes.circle(e.x + e.radius * .32f, e.y + 4, 3, 8);
+            if (e.hp < e.maxHp) {
+                shapes.setColor(.15f, .08f, .13f, 1); shapes.rect(e.x - e.radius, e.y + e.radius + 10, e.radius * 2, 4);
+                shapes.setColor(1, .3f, .4f, 1); shapes.rect(e.x - e.radius, e.y + e.radius + 10, e.radius * 2 * Math.max(0, e.hp / e.maxHp), 4);
+            }
+        }
+        for (RogueRun.Shot s : run.shots) {
+            if (s.hostile) shapes.setColor(1, .32f, .38f, 1); else shapes.setColor(CYAN);
+            shapes.circle(s.x, s.y, s.hostile ? 6 : 4, 8);
+        }
+        if (run.invulnerable <= 0 || ((int)(run.invulnerable * 12) % 2 == 0)) {
+            float a = run.angle;
+            shapes.setColor(CYAN);
+            shapes.triangle(run.x + cos(a) * 32, run.y + sin(a) * 32,
+                run.x + cos(a + 2.5f) * 24, run.y + sin(a + 2.5f) * 24,
+                run.x + cos(a - 2.5f) * 24, run.y + sin(a - 2.5f) * 24);
+            shapes.setColor(.04f, .18f, .27f, 1); shapes.circle(run.x, run.y, 8, 12);
+        }
+        shapes.end();
+        shapes.begin(ShapeRenderer.ShapeType.Line);
+        for (RogueRun.Enemy e : run.enemies) if (e.warning > 0) {
+            shapes.setColor(1, .45f, .24f, 1); shapes.circle(e.x, e.y, e.radius + 15 + 5 * sin(e.warning * 15), 28);
+        }
+        for (RogueRun.Effect e : run.effects) {
+            shapes.setColor(e.hurt ? Color.SCARLET : CYAN); shapes.circle(e.x, e.y, 8 + (.45f - e.life) * 65, 16);
+        }
+        shapes.end();
+        if (settings.isDamageNumbersEnabled()) {
+            batch.setProjectionMatrix(camera.combined); batch.begin();
+            for (RogueRun.Effect e : run.effects) if (!e.hurt) { small.setColor(CYAN); small.draw(batch, "" + e.damage, e.x, e.y + 28 + (.45f - e.life) * 35); }
+            batch.end();
+        }
+    }
+    private void drawHud() {
+        shapes.setProjectionMatrix(hud.getCamera().combined);
+        Gdx.gl.glEnable(GL20.GL_BLEND); Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        rect(25, 785, 480, 90, .02f, .05f, .1f, .94f);
+        rect(1115, 785, 460, 90, .02f, .05f, .1f, .94f);
+        rect(25, 65, 1550, 10, .04f, .14f, .2f, 1);
+        rect(25, 65, 1550 * Math.min(1, run.xp / (float)run.xpNeeded()), 10, .3f, 1, .73f, 1);
+        for (int i = 0; i < run.maxHp; i++) rect(45 + i * 32, 803, 23, 13, i < run.hp ? 1 : .2f, .25f, .4f, 1);
+        if (settings.isDamageFlashEnabled() && run.invulnerable > 1.1f && run.state == RogueRun.State.PLAYING)
+            rect(0, 0, W, H, 1, .1f, .1f, .12f);
+        for (RogueRun.Enemy e : run.enemies) if (e.kind == RogueRun.Kind.BOSS) {
+            rect(535, 808, 530, 12, .2f, .05f, .1f, 1);
+            rect(535, 808, 530 * Math.max(0, e.hp / e.maxHp), 12, 1, .25f, .38f, 1);
+        }
+        if (run.state != RogueRun.State.PLAYING) {
+            rect(0, 0, W, H, .005f, .012f, .035f, .88f);
+            if (run.state == RogueRun.State.UPGRADE) for (int i = 0; i < run.choices.size(); i++) panel(190 + i * 415, 285, 390, 280);
+            else {
+                if (run.state == RogueRun.State.PAUSED) panel(565, 435, 470, 65);
+                panel(565, 340, 470, 65); panel(565, 245, 470, 65);
+            }
+        }
+        shapes.end();
+        batch.setProjectionMatrix(hud.getCamera().combined); batch.begin();
+        if (run.state == RogueRun.State.PLAYING) {
+            text(normal, "EXPEDITION  /  SECTOR " + run.sector(), 45, 858, CYAN);
+            text(normal, clock() + "   |   " + run.kills + " ELIMINATED", 1140, 858, Color.WHITE);
+            text(small, "BARRAGE [" + key(GameSettings.KeyBinding.ABILITY) + "]  " + (run.abilityCooldown <= 0 ? "READY" : (int)Math.ceil(run.abilityCooldown) + "s"), 1140, 820, CYAN);
+            text(small, "LV " + run.level + "    " + run.xp + " / " + run.xpNeeded() + " XP", 25, 105, Color.WHITE);
+            text(small, "Click / drag to aim   |   " + key(GameSettings.KeyBinding.SHOOT) + " fire   |   ESC pause", 670, 42, CYAN);
+            text(small, "MOVE " + key(GameSettings.KeyBinding.MOVE_UP) + "/" + key(GameSettings.KeyBinding.MOVE_LEFT) + "/" + key(GameSettings.KeyBinding.MOVE_DOWN) + "/" + key(GameSettings.KeyBinding.MOVE_RIGHT), 25, 42, CYAN);
+            boolean bossAlive = false;
+            for (RogueRun.Enemy e : run.enemies) if (e.kind == RogueRun.Kind.BOSS) {
+                bossAlive = true; centered(small, "BROOD COMMANDER" + (e.warning > 0 ? "  /  INCOMING" : ""), 845, Color.SALMON);
+                // Always point toward the boss, even while it is outside the camera.
+                float dx = e.x - camera.position.x, dy = e.y - camera.position.y;
+                float scale = Math.max(Math.abs(dx) / 690, Math.abs(dy) / 280);
+                if (scale > 1) text(small, "BOSS", W / 2 + dx / scale - 25, H / 2 + dy / scale, Color.SALMON);
+            }
+            if (!bossAlive) centered(small, "COMMANDER ARRIVES IN " + Math.max(0, (int)Math.ceil(RogueRun.BOSS_TIME - run.elapsed)) + "s", 750, CYAN);
+            if (run.elapsed < 8) centered(normal, "Collect green crystals. Upgrade. Survive the commander.", 690, Color.WHITE);
+        } else if (run.state == RogueRun.State.UPGRADE) {
+            centered(title, "CHOOSE YOUR UPGRADE", 690, CYAN);
+            centered(normal, "LEVEL " + run.level + "  /  Combat is paused", 620, Color.WHITE);
+            for (int i = 0; i < run.choices.size(); i++) {
+                RogueRun.Upgrade u = run.choices.get(i); float x = 215 + i * 415;
+                text(small, "0" + (i + 1) + "  /  FLIGHT SYSTEM", x, 530, CYAN);
+                text(normal, u.title, x, 472, Color.WHITE);
+                small.setColor(.7f, .8f, .88f, 1); small.draw(batch, u.description, x, 416, 340, Align.left, true);
+                text(small, "INSTALLED: " + run.rank(u), x, 353, CYAN);
+                text(small, "CLICK TO EQUIP", x, 315, Color.WHITE);
+            }
+        } else {
+            boolean paused = run.state == RogueRun.State.PAUSED;
+            centered(title, paused ? "FLIGHT PAUSED" : run.state == RogueRun.State.WON ? "SECTOR SECURED" : "SHIP LOST", 670, CYAN);
+            centered(normal, clock() + "   /   " + run.kills + " kills   /   Level " + run.level, 580, Color.WHITE);
+            centered(small, paused ? "Restart begins a new expedition with fresh upgrades." : "Every expedition starts with a fresh ship and upgrade roll.", 535, CYAN);
+            if (paused) centered(normal, "RESUME", 478, Color.WHITE);
+            centered(normal, "NEW EXPEDITION", 383, Color.WHITE);
+            centered(normal, "MAIN MENU", 288, Color.WHITE);
+        }
+        batch.end(); Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+    private String key(GameSettings.KeyBinding b) { return Input.Keys.toString(settings.getKeyBinding(b)); }
+    private String clock() { int seconds = (int)run.elapsed; return String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60); }
+    private void rect(float x, float y, float w, float h, float r, float g, float b, float a) { shapes.setColor(r, g, b, a); shapes.rect(x, y, w, h); }
+    private void panel(float x, float y, float w, float h) {
+        rect(x, y, w, h, .04f, .12f, .2f, 1); rect(x, y + h - 3, w, 3, .35f, .88f, 1, 1);
+    }
+    private void text(BitmapFont f, String s, float x, float y, Color color) { f.setColor(color); f.draw(batch, s, x, y); }
+    private void centered(BitmapFont f, String s, float y, Color color) { f.setColor(color); f.draw(batch, s, 0, y, W, Align.center, false); }
+    private static float cos(float x) { return (float)Math.cos(x); }
+    private static float sin(float x) { return (float)Math.sin(x); }
+    private static BitmapFont font(int size) {
+        if (!Gdx.files.internal("ui/fonts/hud.ttf").exists()) {
+            BitmapFont f = new BitmapFont(); f.getData().setScale(size / 16f); return f;
+        }
+        FreeTypeFontGenerator gen = new FreeTypeFontGenerator(Gdx.files.internal("ui/fonts/hud.ttf"));
+        try { FreeTypeFontGenerator.FreeTypeFontParameter p = new FreeTypeFontGenerator.FreeTypeFontParameter(); p.size = size; return gen.generateFont(p); }
+        finally { gen.dispose(); }
+    }
+    @Override public void resize(int w, int h) { world.update(w, h, false); hud.update(w, h, true); }
+    @Override public void pause() { run.pause(); accumulator = 0; }
+    @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
+    @Override public void dispose() { shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
+}

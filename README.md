@@ -4,6 +4,14 @@
 
 A Java/libGDX 2D space PvE game developed for our COMP380 group project. This repository contains the current playable Training Level test build for teammate feedback.
 
+## Roguelike Test (v0.2.0)
+
+Open **LEVEL SELECT > ROGUELIKE EXPEDITION** for a new run. The original **START GAME** training shortcut remains available.
+
+Survive five minutes, collect experience, choose random upgrades and defeat the Brood Commander. Expeditions reset their upgrades on restart and do not modify training rewards. See [controls and release notes](docs/release-notes/v0.2.0-roguelike-test.md).
+
+Validation: `gradlew.bat core:rogueTest lwjgl3:jar` builds the game and runs the deterministic combat checks. `lwjgl3:rogueRenderSmoke` exercises the desktop screens and saves screenshots to `build/screenshots` (requires a display; use Xvfb on Linux CI).
+
 ## Current Features
 
 - Main Menu, Character Select, Level Select, and Settings pages
@@ -30,7 +38,7 @@ A Java/libGDX 2D space PvE game developed for our COMP380 group project. This re
 | W / A / S / D | Move Up / Left / Down / Right |
 | Mouse Click | Aim / turn ship |
 | SPACE | Shoot |
-| F | Ability |
+| Left Shift | Ability (or your saved binding) |
 | ESC | Pause |
 
 Controls can be rebound from **Settings**.
@@ -100,3 +108,4 @@ This is an early playable development/test build. Placeholder visuals are still 
 - Java
 - libGDX
 - Gradle
+

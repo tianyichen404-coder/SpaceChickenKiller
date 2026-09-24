@@ -206,3 +206,15 @@ tasks.withType(JavaExec.class).configureEach {
 if(enableGraalNative == 'true') {
   apply from: file("nativeimage.gradle")
 }
+
+
+// Compile and exercise both the original tutorial and the new expedition renderer.
+tasks.register('rogueRenderSmoke', JavaExec) {
+  dependsOn testClasses
+  classpath = sourceSets.test.runtimeClasspath
+  mainClass = 'com.spacechickenkiller.game.RogueRenderSmoke'
+  workingDir = rootProject.file('assets')
+  systemProperty 'sck.screenshots', rootProject.file('build/screenshots').absolutePath
+  environment '__GL_THREADED_OPTIMIZATIONS', '0'
+  jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
