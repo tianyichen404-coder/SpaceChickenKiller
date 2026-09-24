@@ -14,7 +14,7 @@ public final class RogueRenderSmoke {
         cfg.setTitle("Space Chicken Killer - render check"); cfg.setWindowedMode(1600, 900);
         cfg.disableAudio(true); cfg.setForegroundFPS(60);
         new Lwjgl3Application(new Main() {
-            int frame; RogueBattleScreen rogue;
+            int frame; RogueBattleScreen rogue; String pendingCapture;
             @Override public void render() {
                 frame++;
                 if (frame == 60) capture("01-menu");
@@ -66,6 +66,7 @@ public final class RogueRenderSmoke {
                 if (frame == 490) setScreen(new MenuHubScreen(this));
                 if (frame == 510) { System.out.println("RENDER_SMOKE_OK"); Gdx.app.exit(); }
                 getScreen().render(1f / 60);
+                if (pendingCapture != null) { saveFrame(pendingCapture); pendingCapture = null; }
             }
             private void click(float x, float y) {
                 float scale = Math.min(Gdx.graphics.getWidth() / 1600f, Gdx.graphics.getHeight() / 900f);
@@ -74,7 +75,9 @@ public final class RogueRenderSmoke {
                 Gdx.input.getInputProcessor().touchDown(sx, sy, 0, Input.Buttons.LEFT);
                 Gdx.input.getInputProcessor().touchUp(sx, sy, 0, Input.Buttons.LEFT);
             }
-            private void capture(String name) {
+            private void capture(String name) { pendingCapture = name; }
+            private void saveFrame(String name) {
+                // Read the completed back buffer before GLFW swaps it. After-swap contents are undefined.
                 Pixmap p = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
                 try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("sck.screenshots", "/tmp/sck-screenshots") + "/" + name + ".png"), p, -1, true); }
                 finally { p.dispose(); }
