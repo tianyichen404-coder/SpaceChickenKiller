@@ -203,7 +203,7 @@ public class MenuHubScreen implements Screen {
     private BitmapFont font(String path,int size) { FileHandle f=Gdx.files.internal(path); if(!f.exists()) return new BitmapFont(); FreeTypeFontGenerator g=new FreeTypeFontGenerator(f); try { FreeTypeFontParameter p=new FreeTypeFontParameter(); p.size=size; p.minFilter=Texture.TextureFilter.Linear; p.magFilter=Texture.TextureFilter.Linear; return g.generateFont(p); } finally { g.dispose(); } }
     private void buildFixedLayers() {
         FileHandle f=Gdx.files.internal("ui/logo.png"); if(f.exists()){ logo=new Texture(f); Image i=new Image(logo); i.setBounds(460,645,680,210); i.setTouchable(Touchable.disabled); logoLayer.addActor(i); }
-        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addHud("v1.0",1505,45,hudSmallFont);
+        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addHud("v0.3.0",1505,45,hudSmallFont);
     }
     private void addHud(String text,float x,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.setPosition(x,y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }
 }

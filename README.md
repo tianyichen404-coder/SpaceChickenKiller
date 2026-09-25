@@ -4,13 +4,15 @@
 
 A Java/libGDX 2D space PvE game developed for our COMP380 group project. This repository contains the current playable Training Level test build for teammate feedback.
 
-## Roguelike Test (v0.2.0)
+## Fleet Art Update (v0.3.0)
 
 Open **LEVEL SELECT > ROGUELIKE EXPEDITION** for a new run. The original **START GAME** training shortcut remains available.
 
-Survive five minutes, collect experience, choose random upgrades and defeat the Brood Commander. Expeditions reset their upgrades on restart and do not modify training rewards. See [controls and release notes](docs/release-notes/v0.2.0-roguelike-test.md).
+Survive five minutes, collect experience, choose random upgrades and defeat the Brood Commander. Expeditions reset their upgrades on restart and do not modify training rewards. See [controls and release notes](docs/release-notes/v0.3.0.md).
 
-Validation: `gradlew.bat core:rogueTest lwjgl3:jar` builds the game and runs the deterministic combat checks. `lwjgl3:rogueRenderSmoke` exercises the desktop screens and saves screenshots to `build/screenshots` (requires a display; use Xvfb on Linux CI).
+The expedition now uses a blue-white player interceptor, three distinct chicken spacecraft, an armored Brood Commander, and a teal/violet nebula with gentle parallax. Transparent source PNGs are in `assets/art/v0.3.0/`; [generation prompts and asset mapping](docs/art/v0.3.0-prompts.json) are included. Original training visuals are retained.
+
+Validation: `gradlew.bat core:rogueTest lwjgl3:jar` builds the game and runs the deterministic combat checks. `lwjgl3:rogueRenderSmoke` exercises the desktop screens and saves screenshots to `build/screenshots` (runs against the packaged JAR; requires a display; use Xvfb on Linux CI).
 
 ## Current Features
 
@@ -101,7 +103,7 @@ Mention Camera Lock, key rebinding, or other relevant settings.
 
 ## Project Status
 
-This is an early playable development/test build. Placeholder visuals are still used for the player, enemies, bullets, battle arena/background, and some effects. Final artwork and normal campaign levels are still in development.
+This is an early playable development/test build. The expedition has its first integrated spacecraft and nebula art set. Training still uses its original prototype visuals; bullets and effects are procedural. Animation, audio, balance and normal campaign levels are still in development.
 
 ## Built With
 

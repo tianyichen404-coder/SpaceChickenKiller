@@ -5,6 +5,7 @@ import com.badlogic.gdx.Input;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3Application;
 import com.badlogic.gdx.backends.lwjgl3.Lwjgl3ApplicationConfiguration;
 import com.badlogic.gdx.graphics.Pixmap;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.PixmapIO;
 
 /** Exercises real input routing, screen disposal, resize and rendering under Xvfb. */
@@ -17,6 +18,7 @@ public final class RogueRenderSmoke {
             int frame; RogueBattleScreen rogue; String pendingCapture;
             @Override public void render() {
                 frame++;
+                if (frame == 1) verifyArt();
                 if (frame == 60) capture("01-menu");
                 if (frame == 65) click(800, 440);
                 if (frame == 140) capture("02-level-select");
@@ -25,11 +27,20 @@ public final class RogueRenderSmoke {
                     require(getScreen() instanceof RogueBattleScreen, "Level Select launches expedition");
                     rogue = (RogueBattleScreen)getScreen();
                     rogue.run.elapsed = 240;
+                    rogue.run.enemies.clear();
                     for (int i = 0; i < 12; i++) {
-                        RogueRun.Enemy e = new RogueRun.Enemy(1000 + i, RogueRun.Kind.values()[i % 3], 1180 + (i % 4) * 210, 800 + (i / 4) * 250, 65, 22, 0);
+                        RogueRun.Kind kind = RogueRun.Kind.values()[i % 3];
+                        float radius = kind == RogueRun.Kind.TANK ? 38 : kind == RogueRun.Kind.SHOOTER ? 23 : 20;
+                        RogueRun.Enemy e = new RogueRun.Enemy(1000 + i, kind, 1080 + (i % 4) * 280, 840 + (i / 4) * 230, 65, radius, 0);
                         e.warning = 0; rogue.run.enemies.add(e);
                     }
                     rogue.run.invulnerable = .9f;
+                    for (int i = 0; i < 6; i++) rogue.run.pickups.add(new RogueRun.Pickup(1010 + i * 45, 970, 4, false));
+                    rogue.run.pickups.add(new RogueRun.Pickup(1900, 1140, 1, true));
+                }
+                if (frame == 218) {
+                    rogue.run.shots.add(new RogueRun.Shot(rogue.run.x, rogue.run.y + 28, (float)Math.PI / 2, 940, 12, 1, false));
+                    rogue.run.shots.add(new RogueRun.Shot(1740, 1190, -2.5f, 280, 1, 1, true));
                 }
                 if (frame == 225) capture("03-expedition");
                 if (frame == 230) { rogue.run.xp = rogue.run.xpNeeded(); rogue.run.checkLevelUp(); }
@@ -68,6 +79,19 @@ public final class RogueRenderSmoke {
                 getScreen().render(1f / 60);
                 if (pendingCapture != null) { saveFrame(pendingCapture); pendingCapture = null; }
             }
+            private void verifyArt() {
+                String[] ships = {"player", "chicken-scout", "chicken-gunner", "chicken-tank", "chicken-commander"};
+                for (String ship : ships) {
+                    Pixmap pixels = new Pixmap(Gdx.files.internal(RogueArt.ROOT + ship + ".png"));
+                    try {
+                        require(pixels.getWidth() >= 256 && pixels.getHeight() >= 256, "Runtime art resolution: " + ship);
+                        require((pixels.getPixel(0, 0) & 255) == 0, "Transparent sprite corners: " + ship);
+                        require((pixels.getPixel(pixels.getWidth() / 2, pixels.getHeight() / 2) & 255) > 240, "Visible hull: " + ship);
+                    } finally { pixels.dispose(); }
+                }
+                require(Gdx.files.internal(RogueArt.ROOT + "expedition-nebula.jpg").exists(), "Background packaged");
+                System.out.println("PACKAGED_ART_OK: five transparent ships and nebula");
+            }
             private void click(float x, float y) {
                 float scale = Math.min(Gdx.graphics.getWidth() / 1600f, Gdx.graphics.getHeight() / 900f);
                 int sx = Math.round((Gdx.graphics.getWidth() - 1600 * scale) / 2 + x * scale);
@@ -78,6 +102,7 @@ public final class RogueRenderSmoke {
             private void capture(String name) { pendingCapture = name; }
             private void saveFrame(String name) {
                 // Read the completed back buffer before GLFW swaps it. After-swap contents are undefined.
+                require(Gdx.gl.glGetError() == GL20.GL_NO_ERROR, "OpenGL state after " + name);
                 Pixmap p = Pixmap.createFromFrameBuffer(0, 0, Gdx.graphics.getBackBufferWidth(), Gdx.graphics.getBackBufferHeight());
                 try { PixmapIO.writePNG(Gdx.files.absolute(System.getProperty("sck.screenshots", "/tmp/sck-screenshots") + "/" + name + ".png"), p, -1, true); }
                 finally { p.dispose(); }

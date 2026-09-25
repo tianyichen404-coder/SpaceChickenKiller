@@ -28,6 +28,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
     private final FitViewport hud = new FitViewport(W, H);
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final SpriteBatch batch = new SpriteBatch();
+    private final RogueArt art = new RogueArt();
     private final BitmapFont small = font(22), normal = font(29), title = font(56);
     private final Vector2 pointer = new Vector2();
     private final InputAdapter input;
@@ -114,65 +115,105 @@ public final class RogueBattleScreen extends ScreenAdapter {
         hud.apply(); drawHud();
     }
     private void drawWorld() {
+        batch.setProjectionMatrix(camera.combined);
+        batch.begin();
+        art.background(batch, camera.position.x, camera.position.y);
+        batch.end();
+
         shapes.setProjectionMatrix(camera.combined);
+        blend();
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        for (int i = 0; i < 300; i++) {
-            float x = (i * 997 % 3000), y = (i * 541 % 2200);
-            shapes.setColor(.15f + i % 3 * .07f, .25f + i % 3 * .07f, .43f, 1);
-            shapes.circle(x, y, i % 4 == 0 ? 2 : 1, 6);
+        // Sparse foreground stars provide motion cues over the slower nebula layer.
+        for (int i = 0; i < 160; i++) {
+            float x = i * 997 % 3000, y = i * 541 % 2200;
+            shapes.setColor(.45f, .65f, .82f, .25f + i % 3 * .08f);
+            shapes.circle(x, y, i % 7 == 0 ? 1.7f : .8f, 6);
         }
-        shapes.setColor(.05f, .14f, .21f, 1);
-        for (int x = 0; x <= RogueRun.ARENA_W; x += 150) shapes.rect(x, 0, 1, RogueRun.ARENA_H);
-        for (int y = 0; y <= RogueRun.ARENA_H; y += 150) shapes.rect(0, y, RogueRun.ARENA_W, 1);
-        shapes.setColor(CYAN);
-        shapes.rect(0, 0, RogueRun.ARENA_W, 4); shapes.rect(0, RogueRun.ARENA_H - 4, RogueRun.ARENA_W, 4);
-        shapes.rect(0, 0, 4, RogueRun.ARENA_H); shapes.rect(RogueRun.ARENA_W - 4, 0, 4, RogueRun.ARENA_H);
+        shapes.setColor(.2f, .7f, .9f, .4f);
+        shapes.rect(0, 0, RogueRun.ARENA_W, 3);
+        shapes.rect(0, RogueRun.ARENA_H - 3, RogueRun.ARENA_W, 3);
+        shapes.rect(0, 0, 3, RogueRun.ARENA_H);
+        shapes.rect(RogueRun.ARENA_W - 3, 0, 3, RogueRun.ARENA_H);
         for (RogueRun.Pickup p : run.pickups) {
-            if (p.heart) { shapes.setColor(1, .36f, .5f, 1); shapes.rect(p.x - 3, p.y - 10, 6, 20); shapes.rect(p.x - 10, p.y - 3, 20, 6); }
-            else { shapes.setColor(.3f, 1, .73f, 1); shapes.triangle(p.x, p.y + 8, p.x - 6, p.y, p.x + 6, p.y); shapes.triangle(p.x, p.y - 8, p.x - 6, p.y, p.x + 6, p.y); }
-        }
-        for (RogueRun.Enemy e : run.enemies) {
-            if (e.warning > 0) { shapes.setColor(.7f, .24f, .12f, 1); shapes.circle(e.x, e.y, 7, 12); continue; }
-            if (e.kind == RogueRun.Kind.SHOOTER) shapes.setColor(.8f, .48f, 1, 1);
-            else if (e.kind == RogueRun.Kind.TANK) shapes.setColor(1, .64f, .23f, 1);
-            else if (e.kind == RogueRun.Kind.BOSS) shapes.setColor(1, .25f, .38f, 1);
-            else shapes.setColor(.95f, .9f, .68f, 1);
-            shapes.circle(e.x, e.y, e.radius, 24);
-            // Tiny comb and beak make the placeholder chickens readable without requiring final art.
-            shapes.setColor(1, .3f, .33f, 1); shapes.circle(e.x, e.y + e.radius * .9f, e.radius * .22f, 8);
-            shapes.setColor(1, .64f, .13f, 1); shapes.triangle(e.x - 6, e.y - 3, e.x + 6, e.y - 3, e.x, e.y - 13);
-            shapes.setColor(.06f, .06f, .1f, 1); shapes.circle(e.x - e.radius * .32f, e.y + 4, 3, 8); shapes.circle(e.x + e.radius * .32f, e.y + 4, 3, 8);
-            if (e.hp < e.maxHp) {
-                shapes.setColor(.15f, .08f, .13f, 1); shapes.rect(e.x - e.radius, e.y + e.radius + 10, e.radius * 2, 4);
-                shapes.setColor(1, .3f, .4f, 1); shapes.rect(e.x - e.radius, e.y + e.radius + 10, e.radius * 2 * Math.max(0, e.hp / e.maxHp), 4);
+            float pulse = 1 + .12f * sin(p.age * 5);
+            shapes.setColor(p.heart ? 1 : .2f, p.heart ? .25f : 1, p.heart ? .45f : .7f, .15f);
+            shapes.circle(p.x, p.y, 16 * pulse, 16);
+            if (p.heart) {
+                shapes.setColor(1, .4f, .6f, 1);
+                shapes.rect(p.x - 3, p.y - 10, 6, 20); shapes.rect(p.x - 10, p.y - 3, 20, 6);
+            } else {
+                shapes.setColor(.3f, 1, .73f, 1);
+                shapes.triangle(p.x, p.y + 8, p.x - 6, p.y, p.x + 6, p.y);
+                shapes.triangle(p.x, p.y - 8, p.x - 6, p.y, p.x + 6, p.y);
+                shapes.setColor(.8f, 1, .9f, 1); shapes.triangle(p.x, p.y + 6, p.x - 4, p.y, p.x, p.y);
             }
         }
-        for (RogueRun.Shot s : run.shots) {
-            if (s.hostile) shapes.setColor(1, .32f, .38f, 1); else shapes.setColor(CYAN);
-            shapes.circle(s.x, s.y, s.hostile ? 6 : 4, 8);
+        shapes.end();
+
+        batch.begin();
+        batch.setColor(Color.WHITE);
+        // Group by texture so crowded waves do not require one texture switch per ship.
+        for (RogueRun.Kind kind : RogueRun.Kind.values()) {
+            for (RogueRun.Enemy e : run.enemies) {
+                if (e.kind == kind && e.warning <= 0) art.enemy(batch, e, run.x, run.y);
+            }
         }
-        if (run.invulnerable <= 0 || ((int)(run.invulnerable * 12) % 2 == 0)) {
-            float a = run.angle;
-            shapes.setColor(CYAN);
-            shapes.triangle(run.x + cos(a) * 32, run.y + sin(a) * 32,
-                run.x + cos(a + 2.5f) * 24, run.y + sin(a + 2.5f) * 24,
-                run.x + cos(a - 2.5f) * 24, run.y + sin(a - 2.5f) * 24);
-            shapes.setColor(.04f, .18f, .27f, 1); shapes.circle(run.x, run.y, 8, 12);
+        if (run.invulnerable <= 0 || (int)(run.invulnerable * 12) % 2 == 0)
+            art.player(batch, run.x, run.y, run.angle);
+        batch.end();
+
+        blend();
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        for (RogueRun.Enemy e : run.enemies) {
+            if (e.warning > 0) {
+                shapes.setColor(1, .3f, .15f, .22f); shapes.circle(e.x, e.y, 9, 12);
+            } else if (e.hp < e.maxHp) {
+                float barY = e.y + e.radius * 1.4f + 6;
+                shapes.setColor(.08f, .02f, .07f, .9f);
+                shapes.rect(e.x - e.radius, barY, e.radius * 2, 4);
+                shapes.setColor(1, .3f, .4f, 1);
+                shapes.rect(e.x - e.radius, barY, e.radius * 2 * Math.max(0, e.hp / e.maxHp), 4);
+            }
+        }
+        // Projectiles stay above the detailed hulls and use contrasting core/glow colors.
+        for (RogueRun.Shot shot : run.shots) {
+            if (shot.hostile) {
+                shapes.setColor(1, .16f, .3f, .2f); shapes.circle(shot.x, shot.y, 11, 12);
+                shapes.setColor(1, .25f, .35f, 1); shapes.circle(shot.x, shot.y, 6, 12);
+                shapes.setColor(1, .88f, .7f, 1); shapes.circle(shot.x, shot.y, 2.5f, 8);
+            } else {
+                shapes.setColor(.15f, .8f, 1, .24f); shapes.circle(shot.x, shot.y, 8, 12);
+                float length = (float)Math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy);
+                if (length > 0) {
+                    shapes.setColor(CYAN);
+                    shapes.rectLine(shot.x - shot.vx / length * 12, shot.y - shot.vy / length * 12, shot.x, shot.y, 3);
+                }
+                shapes.setColor(.83f, .97f, 1, 1); shapes.circle(shot.x, shot.y, 3, 8);
+            }
         }
         shapes.end();
         shapes.begin(ShapeRenderer.ShapeType.Line);
         for (RogueRun.Enemy e : run.enemies) if (e.warning > 0) {
-            shapes.setColor(1, .45f, .24f, 1); shapes.circle(e.x, e.y, e.radius + 15 + 5 * sin(e.warning * 15), 28);
+            shapes.setColor(1, .45f, .24f, .85f);
+            shapes.circle(e.x, e.y, e.radius * 1.3f + 15 + 5 * sin(e.warning * 15), 32);
         }
         for (RogueRun.Effect e : run.effects) {
-            shapes.setColor(e.hurt ? Color.SCARLET : CYAN); shapes.circle(e.x, e.y, 8 + (.45f - e.life) * 65, 16);
+            shapes.setColor(e.hurt ? Color.SCARLET : CYAN);
+            shapes.circle(e.x, e.y, 8 + (.45f - e.life) * 65, 20);
         }
         shapes.end();
         if (settings.isDamageNumbersEnabled()) {
-            batch.setProjectionMatrix(camera.combined); batch.begin();
-            for (RogueRun.Effect e : run.effects) if (!e.hurt) { small.setColor(CYAN); small.draw(batch, "" + e.damage, e.x, e.y + 28 + (.45f - e.life) * 35); }
+            batch.begin();
+            for (RogueRun.Effect e : run.effects) if (!e.hurt) {
+                small.setColor(CYAN); small.draw(batch, "" + e.damage, e.x, e.y + 28 + (.45f - e.life) * 35);
+            }
             batch.end();
         }
+        Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+    private void blend() {
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
     }
     private void drawHud() {
         shapes.setProjectionMatrix(hud.getCamera().combined);
@@ -246,7 +287,6 @@ public final class RogueBattleScreen extends ScreenAdapter {
     }
     private void text(BitmapFont f, String s, float x, float y, Color color) { f.setColor(color); f.draw(batch, s, x, y); }
     private void centered(BitmapFont f, String s, float y, Color color) { f.setColor(color); f.draw(batch, s, 0, y, W, Align.center, false); }
-    private static float cos(float x) { return (float)Math.cos(x); }
     private static float sin(float x) { return (float)Math.sin(x); }
     private static BitmapFont font(int size) {
         if (!Gdx.files.internal("ui/fonts/hud.ttf").exists()) {
@@ -259,5 +299,5 @@ public final class RogueBattleScreen extends ScreenAdapter {
     @Override public void resize(int w, int h) { world.update(w, h, false); hud.update(w, h, true); }
     @Override public void pause() { run.pause(); accumulator = 0; }
     @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
+    @Override public void dispose() { art.dispose(); shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
 }
