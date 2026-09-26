@@ -21,10 +21,10 @@ public final class RogueRenderSmoke {
                 if (frame == 1) verifyArt();
                 if (frame == 60) capture("01-menu");
                 if (frame == 65) click(800, 440);
-                if (frame == 140) capture("02-level-select");
-                if (frame == 145) click(1100, 350);
+                if (frame == 140) capture("02-game-mode");
+                if (frame == 145) click(800, 350);
                 if (frame == 195) {
-                    require(getScreen() instanceof RogueBattleScreen, "Level Select launches expedition");
+                    require(getScreen() instanceof RogueBattleScreen, "Game Mode launches expedition");
                     rogue = (RogueBattleScreen)getScreen();
                     rogue.run.elapsed = 240;
                     rogue.run.enemies.clear();
@@ -73,9 +73,11 @@ public final class RogueRenderSmoke {
                 if (frame == 370) capture("08-defeat");
                 if (frame == 375) click(800, 277);
                 if (frame == 430) { require(getScreen() instanceof MenuHubScreen, "Return to menu"); click(800, 600); }
-                if (frame == 485) { require(getScreen() instanceof TutorialBattleScreen, "START GAME preserves training"); capture("09-training"); }
-                if (frame == 490) setScreen(new MenuHubScreen(this));
-                if (frame == 510) { System.out.println("RENDER_SMOKE_OK"); Gdx.app.exit(); }
+                if (frame == 490) capture("09-level-select");
+                if (frame == 495) click(480, 350);
+                if (frame == 550) { require(getScreen() instanceof TutorialBattleScreen, "Level Select launches training"); capture("10-training"); }
+                if (frame == 555) setScreen(new MenuHubScreen(this));
+                if (frame == 575) { System.out.println("RENDER_SMOKE_OK"); Gdx.app.exit(); }
                 getScreen().render(1f / 60);
                 if (pendingCapture != null) { saveFrame(pendingCapture); pendingCapture = null; }
             }
