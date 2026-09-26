@@ -4,7 +4,7 @@ package com.spacechickenkiller.game;
 public final class RogueRunTest {
     private static int checks;
     public static void main(String[] args) {
-        movementAndPause(); upgrades(); combat(); endings(); longRun();
+        movementAndPause(); upgrades(); rarityChoices(); rerolls(); combat(); runCoins(); bossPhases(); endings(); longRun();
         System.out.println("RogueRun: " + checks + " assertions passed");
     }
     private static void check(boolean condition, String message) {
@@ -48,9 +48,65 @@ public final class RogueRunTest {
         RogueRun.Enemy e = new RogueRun.Enemy(90, RogueRun.Kind.TANK, 1550, 1100, 100, 40, 0); e.warning = 0;
         r = new RogueRun(3); r.enemies.add(e); r.shots.add(new RogueRun.Shot(1540, 1100, 0, 10, 10, 4, false));
         step(r); step(r); check(e.hp == 90, "Piercing projectile only hits each enemy once");
-        r = new RogueRun(3); r.pickups.add(new RogueRun.Pickup(r.x, r.y, 4, false)); step(r);
+        r = new RogueRun(3); r.pickups.add(new RogueRun.Pickup(r.x, r.y, RogueRun.PickupType.XP, 4)); step(r);
         check(r.xp == 4 && r.pickups.isEmpty(), "Experience pickup consumed once");
-        r.hp = 4; r.pickups.add(new RogueRun.Pickup(r.x, r.y, 1, true)); step(r); check(r.hp == 5, "Heart pickup restores health");
+        r.hp = 4; r.pickups.add(new RogueRun.Pickup(r.x, r.y, RogueRun.PickupType.HEART, 1)); step(r); check(r.hp == 5 && r.pickups.isEmpty(), "Heart pickup restores health and is consumed");
+        r.pickups.add(new RogueRun.Pickup(r.x, r.y, RogueRun.PickupType.HEART, 1)); step(r); check(r.hp == 5 && r.pickups.isEmpty(), "Full-health Heart is consumed without hidden healing");
+    }
+    private static void runCoins() {
+        RogueRun r = new RogueRun(15); int xp = r.xp, hp = r.hp;
+        r.pickups.add(new RogueRun.Pickup(r.x, r.y, RogueRun.PickupType.RUN_COIN, 20)); step(r);
+        check(r.runCoins == 20 && r.xp == xp && r.hp == hp && r.pickups.isEmpty(), "Run coin adds only run currency");
+        RogueRun.Enemy boss = new RogueRun.Enemy(700, RogueRun.Kind.BOSS, r.x + 300, r.y, 0, 80, 0); boss.warning = 0; r.enemies.add(boss); step(r);
+        boolean bossCoin = false; for (RogueRun.Pickup p : r.pickups) if (p.type == RogueRun.PickupType.RUN_COIN && p.value == 100) bossCoin = true;
+        check(bossCoin, "Boss always drops one 100-value Run Coin");
+        RogueRun fresh = new RogueRun(15); check(fresh.runCoins == 0, "Run coins reset for a new expedition");
+    }
+    private static void bossPhases() {
+        RogueRun r = new RogueRun(61); RogueRun.Enemy boss = new RogueRun.Enemy(800, RogueRun.Kind.BOSS, r.x + 180, r.y, 12000, 80, 0); boss.warning = 0; r.enemies.add(boss); r.invulnerable = 99;
+        check(r.bossPatternInterval(boss) == 2.1f, "Phases one and two retain 2.1-second pattern downtime");
+        r.shots.add(new RogueRun.Shot(boss.x, boss.y, 0, 0, 5000, 1, false)); step(r);
+        check(boss.maxHp == 12000 && boss.hp == 9000 && r.bossPhase(boss) == 2 && r.isBossPhaseShifting(boss), "Boss phase one gate clamps at 75 percent");
+        for (int i = 0; i < 180; i++) step(r);
+        check(!r.isBossPhaseShifting(boss) && boss.bossAttack == RogueRun.BossAttack.NONE, "Wing Salvo signature releases phase gate after completing");
+        r.shots.add(new RogueRun.Shot(boss.x, boss.y, 0, 0, 5000, 1, false)); step(r);
+        check(boss.hp == 6000 && r.bossPhase(boss) == 3 && r.isBossPhaseShifting(boss), "Boss phase two gate clamps at 50 percent");
+        for (int i = 0; i < 260; i++) step(r);
+        check(!r.isBossPhaseShifting(boss) && r.bossPatternInterval(boss) == 1.05f, "Timed Spiral releases phase gate and Phase 3 doubles pattern frequency");
+        r.shots.add(new RogueRun.Shot(boss.x, boss.y, 0, 0, 5000, 1, false)); step(r);
+        check(boss.hp == 3000 && r.bossPhase(boss) == 4 && r.isBossPhaseShifting(boss), "Boss enrage gate clamps at 25 percent");
+        for (int i = 0; i < 260; i++) step(r);
+        boss.bossAttackIndex = 2; boss.bossAttackTimer = 0; r.shots.clear(); step(r);
+        check(boss.bossAttack == RogueRun.BossAttack.SPIRAL && boss.bossSecondaryAttack == RogueRun.BossAttack.WING_SALVO && r.shots.size() == 18, "Enrage combines independently timed Spiral and Wing patterns");
+    }
+    private static void rarityChoices() {
+        check(RogueRun.Upgrade.values().length == 35, "All 35 upgrades are present");
+        int common = 0, rare = 0, legendary = 0;
+        for (RogueRun.Upgrade u : RogueRun.Upgrade.values()) {
+            if (u.rarity == RogueRun.Rarity.COMMON) common++;
+            else if (u.rarity == RogueRun.Rarity.RARE) rare++;
+            else legendary++;
+        }
+        check(common == 20 && rare == 10 && legendary == 5, "Rarity distribution matches design");
+        check(RogueRun.rarityForRoll(0) == RogueRun.Rarity.COMMON && RogueRun.rarityForRoll(79) == RogueRun.Rarity.COMMON, "Common roll covers 80 percent");
+        check(RogueRun.rarityForRoll(80) == RogueRun.Rarity.RARE && RogueRun.rarityForRoll(96) == RogueRun.Rarity.RARE, "Rare roll covers 17 percent");
+        check(RogueRun.rarityForRoll(97) == RogueRun.Rarity.LEGENDARY && RogueRun.rarityForRoll(99) == RogueRun.Rarity.LEGENDARY, "Legendary roll covers 3 percent");
+        RogueRun a = new RogueRun(77), b = new RogueRun(77);
+        a.rollUpgradeChoices(); b.rollUpgradeChoices();
+        check(a.choices.equals(b.choices), "Fixed seeds reproduce upgrade choices");
+        check(a.choices.size() == 3 && new java.util.HashSet<>(a.choices).size() == 3, "Rarity choices remain unique");
+        for (RogueRun.Upgrade u : RogueRun.Upgrade.values()) check(u.rarity.label.length() > 0, "Every upgrade has visible rarity metadata");
+    }
+    private static void rerolls() {
+        RogueRun a = new RogueRun(95), b = new RogueRun(95); a.rollUpgradeChoices(); b.rollUpgradeChoices(); a.state = b.state = RogueRun.State.UPGRADE; a.runCoins = b.runCoins = 1000;
+        check(a.rerollsUsed == 0 && a.nextRerollCost() == 0 && a.freeRerollsRemaining() == 3, "New run begins with three global free rerolls");
+        for (int i = 0; i < 3; i++) { check(a.rerollUpgrades() && b.rerollUpgrades(), "Free reroll succeeds"); check(a.runCoins == 1000 && a.rerollsUsed == i + 1 && a.choices.equals(b.choices), "Free rerolls spend nothing and remain deterministic"); }
+        check(a.nextRerollCost() == 50 && a.freeRerollsRemaining() == 0, "Fourth reroll costs 50");
+        check(a.rerollUpgrades() && a.runCoins == 950 && a.rerollsUsed == 4 && a.nextRerollCost() == 100, "Paid reroll spends correct Run Coins and raises next cost");
+        check(a.rerollUpgrades() && a.runCoins == 850 && a.nextRerollCost() == 150, "Reroll cost continues in 50-coin steps");
+        RogueRun blocked = new RogueRun(96); blocked.rollUpgradeChoices(); blocked.state = RogueRun.State.UPGRADE; blocked.rerollsUsed = 3; blocked.runCoins = 49; java.util.List<RogueRun.Upgrade> old = new java.util.ArrayList<>(blocked.choices);
+        check(!blocked.rerollUpgrades() && blocked.runCoins == 49 && blocked.rerollsUsed == 3 && blocked.choices.equals(old), "Insufficient coins leave reroll state and cards unchanged");
+        check(new java.util.HashSet<>(a.choices).size() == a.choices.size() && a.state == RogueRun.State.UPGRADE, "Successful reroll remains paused with unique valid choices");
     }
     private static void endings() {
         RogueRun r = new RogueRun(1); r.elapsed = 300; step(r);

@@ -59,10 +59,26 @@ final class RogueArt implements Disposable {
         ship(batch, enemies[enemy.kind.ordinal()], enemy.x, enemy.y, size, angle);
     }
 
+    /** Training reuses the exact v0.3.0 textures, filtering, centering, and sprite-facing convention. */
+    void drawTutorialPlayer(SpriteBatch batch, float x, float y, float facingDegrees) {
+        shipDegrees(batch, player, x, y, 64f, facingDegrees, 1f);
+    }
+
+    /** Supports the Training role-to-art mapping without giving its simulation any Roguelike behaviour. */
+    void drawTutorialEnemy(SpriteBatch batch, RogueRun.Kind kind, float x, float y, float size, float facingDegrees, float alpha) {
+        shipDegrees(batch, enemies[kind.ordinal()], x, y, size, facingDegrees, alpha);
+    }
+
     private void ship(SpriteBatch batch, TextureRegion region, float x, float y, float size, float radians) {
         // Every source sprite faces up; the simulation's zero angle faces right.
         batch.draw(region, x - size / 2, y - size / 2, size / 2, size / 2,
             size, size, 1, 1, radians * 180f / (float)Math.PI - 90);
+    }
+
+    private void shipDegrees(SpriteBatch batch, TextureRegion region, float x, float y, float size, float facingDegrees, float alpha) {
+        batch.setColor(1f, 1f, 1f, alpha);
+        batch.draw(region, x - size / 2, y - size / 2, size / 2, size / 2, size, size, 1f, 1f, facingDegrees - 90f);
+        batch.setColor(Color.WHITE);
     }
 
     @Override public void dispose() {

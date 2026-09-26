@@ -4,20 +4,24 @@
 
 A Java/libGDX 2D space PvE game developed for our COMP380 group project. This repository contains the current playable Training Level test build for teammate feedback.
 
-## Fleet Art Update (v0.3.0)
+## Latest: Roguelike Systems Update (v0.3.1)
 
-Open **LEVEL SELECT > ROGUELIKE EXPEDITION** for a new run. The original **START GAME** training shortcut remains available.
+Open **GAME MODE > ROGUELIKE EXPEDITION** for a run, or choose **START GAME > TRAINING LEVEL** for the guided normal-progression training mission.
 
-Survive five minutes, collect experience, choose random upgrades and defeat the Brood Commander. Expeditions reset their upgrades on restart and do not modify training rewards. See [controls and release notes](docs/release-notes/v0.3.0.md).
+v0.3.1 adds 35 rarity-based Roguelike upgrades, Run Coin pickups and upgrade-card rerolls, a four-phase Brood Commander, shared Heart pickup art, and phase-aware Training Auto Fire. See the full [v0.3.1 release notes](docs/release-notes/v0.3.1.md).
 
-The expedition now uses a blue-white player interceptor, three distinct chicken spacecraft, an armored Brood Commander, and a teal/violet nebula with gentle parallax. Transparent source PNGs are in `assets/art/v0.3.0/`; [generation prompts and asset mapping](docs/art/v0.3.0-prompts.json) are included. Original training visuals are retained.
+The expedition uses the blue-white player interceptor, three distinct chicken spacecraft, an armored Brood Commander, and a teal/violet nebula with gentle parallax. Transparent source PNGs are in `assets/art/v0.3.0/`; [generation prompts and asset mapping](docs/art/v0.3.0-prompts.json) are included. Training now reuses the relevant ship art.
+
+### Previous update: Fleet Art Update (v0.3.0)
+
+The original fleet-art release notes remain available at [v0.3.0](docs/release-notes/v0.3.0.md).
 
 Validation: `gradlew.bat core:rogueTest lwjgl3:jar` builds the game and runs the deterministic combat checks. `lwjgl3:rogueRenderSmoke` exercises the desktop screens and saves screenshots to `build/screenshots` (runs against the packaged JAR; requires a display; use Xvfb on Linux CI).
 
 ## Current Features
 
 - Main Menu, Character Select, Level Select, and Settings pages
-- Training Level with guided WASD movement, mouse aiming, and hold-to-fire lessons
+- Training Level with guided WASD movement and mouse aiming lessons
 - Stationary and moving training enemies, plus a ranged training shooter
 - Health system with three Hearts, temporary invulnerability, and visible blinking
 - Item-drop tutorial and Heart pickup/recovery
@@ -110,4 +114,3 @@ This is an early playable development/test build. The expedition has its first i
 - Java
 - libGDX
 - Gradle
-

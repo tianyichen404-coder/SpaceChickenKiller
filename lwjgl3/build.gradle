@@ -203,6 +203,11 @@ tasks.withType(JavaExec.class).configureEach {
   environment("__GL_THREADED_OPTIMIZATIONS", 0)
 }
 
+// This module's smoke check is a JavaExec task, not a JUnit/TestNG suite.
+tasks.named('test') {
+  failOnNoDiscoveredTests = false
+}
+
 if(enableGraalNative == 'true') {
   apply from: file("nativeimage.gradle")
 }

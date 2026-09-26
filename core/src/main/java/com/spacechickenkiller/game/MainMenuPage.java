@@ -31,7 +31,7 @@ public class MainMenuPage extends Group {
     private final Array<MenuButton> menuButtons = new Array<>();
     MainMenuPage(MenuHubScreen hub){this.hub=hub;setSize(MenuHubScreen.WIDTH,MenuHubScreen.HEIGHT);setTouchable(Touchable.childrenOnly);pixel=pixel();menuFont=font("ui/fonts/menu.ttf",32);normal=tex("ui/buttons/button_normal.png");hover=tex("ui/buttons/button_hover.png");pressed=tex("ui/buttons/button_pressed.png");build();}
     private void build(){
-        addButton("START GAME",true,true,()->hub.showStartGame(),568);addButton("CHARACTER",false,true,()->hub.showCharacterSelect(),488);addButton("LEVEL SELECT",false,true,()->hub.showLevelChoose(),408);addButton("SETTINGS",false,true,()->hub.showSettings(),328);addButton("EXIT",false,false,()->Gdx.app.exit(),248);
+        addButton("START GAME",true,true,()->hub.showStartGame(),568);addButton("CHARACTER",false,true,()->hub.showCharacterSelect(),488);addButton("GAME MODE",false,true,()->hub.showGameMode(),408);addButton("SETTINGS",false,true,()->hub.showSettings(),328);addButton("EXIT",false,false,()->Gdx.app.exit(),248);
     }
     private void addButton(String t,boolean f,boolean showHoverArrow,Runnable a,float y){MenuButton b=new MenuButton(t,f,showHoverArrow,a);b.setBounds(595,y,410,64);b.captureHomePosition();menuButtons.add(b);addActor(b);}
     /** Sends only the menu choices away; MenuHubScreen owns the incoming page slide. */

@@ -1,3 +1,10 @@
+art/shared/pickups/heart_pickup.png
+art/v0.3.0/chicken-commander.png
+art/v0.3.0/chicken-gunner.png
+art/v0.3.0/chicken-scout.png
+art/v0.3.0/chicken-tank.png
+art/v0.3.0/expedition-nebula.jpg
+art/v0.3.0/player.png
 libgdx.png
 ui/buttons/back_hover.png
 ui/buttons/back_normal.png

@@ -7,6 +7,7 @@ import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.OrthographicCamera;
+import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
@@ -19,6 +20,7 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 /** A separate expedition screen: training and its saved progress remain owned by the tutorial. */
 public final class RogueBattleScreen extends ScreenAdapter {
     private static final float W = 1600, H = 900, STEP = 1f / 120;
+    private static final float REROLL_X = 650, REROLL_Y = 205, REROLL_W = 300, REROLL_H = 52;
     private static final Color CYAN = new Color(.35f, .88f, 1, 1);
     private final Main game;
     private final GameSettings settings;
@@ -29,6 +31,8 @@ public final class RogueBattleScreen extends ScreenAdapter {
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final SpriteBatch batch = new SpriteBatch();
     private final RogueArt art = new RogueArt();
+    /** Shared visual only; RogueRun keeps all pickup collision, heal and drop rules. */
+    private final Texture heartPickupTexture = sharedHeartPickupTexture();
     private final BitmapFont small = font(22), normal = font(29), title = font(56);
     private final Vector2 pointer = new Vector2();
     private final InputAdapter input;
@@ -52,6 +56,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
                 if (run.state == RogueRun.State.PLAYING) { aim(sx, sy); return true; }
                 hud.unproject(pointer.set(sx, sy));
                 if (run.state == RogueRun.State.UPGRADE) {
+                    if (hit(REROLL_X, REROLL_Y, REROLL_W, REROLL_H)) { run.rerollUpgrades(); return true; }
                     for (int i = 0; i < run.choices.size(); i++) {
                         if (hit(190 + i * 415, 285, 390, 280)) { run.choose(i); accumulator = 0; break; }
                     }
@@ -96,7 +101,8 @@ public final class RogueBattleScreen extends ScreenAdapter {
             float mx = (held(GameSettings.KeyBinding.MOVE_RIGHT) ? 1 : 0) - (held(GameSettings.KeyBinding.MOVE_LEFT) ? 1 : 0);
             float my = (held(GameSettings.KeyBinding.MOVE_UP) ? 1 : 0) - (held(GameSettings.KeyBinding.MOVE_DOWN) ? 1 : 0);
             while (accumulator >= STEP && run.state == RogueRun.State.PLAYING) {
-                run.update(STEP, mx, my, settings.isAutoFireEnabled() || held(GameSettings.KeyBinding.SHOOT), held(GameSettings.KeyBinding.ABILITY));
+                run.update(STEP, mx, my, settings.isAutoFireEnabled() || held(GameSettings.KeyBinding.SHOOT), held(GameSettings.KeyBinding.ABILITY),
+                    camera.position.x, camera.position.y, camera.viewportWidth, camera.viewportHeight, camera.zoom);
                 accumulator -= STEP;
             }
         } else accumulator = 0;
@@ -135,23 +141,30 @@ public final class RogueBattleScreen extends ScreenAdapter {
         shapes.rect(0, 0, 3, RogueRun.ARENA_H);
         shapes.rect(RogueRun.ARENA_W - 3, 0, 3, RogueRun.ARENA_H);
         for (RogueRun.Pickup p : run.pickups) {
+            if (p.type == RogueRun.PickupType.HEART) continue;
             float pulse = 1 + .12f * sin(p.age * 5);
-            shapes.setColor(p.heart ? 1 : .2f, p.heart ? .25f : 1, p.heart ? .45f : .7f, .15f);
-            shapes.circle(p.x, p.y, 16 * pulse, 16);
-            if (p.heart) {
-                shapes.setColor(1, .4f, .6f, 1);
-                shapes.rect(p.x - 3, p.y - 10, 6, 20); shapes.rect(p.x - 10, p.y - 3, 20, 6);
+            if (p.type == RogueRun.PickupType.RUN_COIN) {
+                shapes.setColor(1f, .65f, .12f, .16f);
+                shapes.circle(p.x, p.y, 16 * pulse, 16);
+                shapes.setColor(1f, .71f, .11f, 1f);
+                shapes.circle(p.x, p.y, 8, 8);
+                shapes.setColor(1f, .95f, .63f, 1f);
+                shapes.triangle(p.x, p.y + 4.5f, p.x - 3.5f, p.y, p.x, p.y - 4.5f);
+                shapes.triangle(p.x, p.y + 4.5f, p.x + 3.5f, p.y, p.x, p.y - 4.5f);
             } else {
-                shapes.setColor(.3f, 1, .73f, 1);
+                shapes.setColor(.2f, 1f, .7f, .15f);
+                shapes.circle(p.x, p.y, 16 * pulse, 16);
+                shapes.setColor(.3f, 1f, .73f, 1f);
                 shapes.triangle(p.x, p.y + 8, p.x - 6, p.y, p.x + 6, p.y);
                 shapes.triangle(p.x, p.y - 8, p.x - 6, p.y, p.x + 6, p.y);
-                shapes.setColor(.8f, 1, .9f, 1); shapes.triangle(p.x, p.y + 6, p.x - 4, p.y, p.x, p.y);
+                shapes.setColor(.8f, 1f, .9f, 1f); shapes.triangle(p.x, p.y + 6, p.x - 4, p.y, p.x, p.y);
             }
         }
         shapes.end();
 
         batch.begin();
         batch.setColor(Color.WHITE);
+        for (RogueRun.Pickup p : run.pickups) if (p.type == RogueRun.PickupType.HEART) drawHeartPickup(p);
         // Group by texture so crowded waves do not require one texture switch per ship.
         for (RogueRun.Kind kind : RogueRun.Kind.values()) {
             for (RogueRun.Enemy e : run.enemies) {
@@ -164,6 +177,12 @@ public final class RogueBattleScreen extends ScreenAdapter {
 
         blend();
         shapes.begin(ShapeRenderer.ShapeType.Filled);
+        if (run.rank(RogueRun.Upgrade.WINGMAN_DRONE) > 0) {
+            float orbit = run.elapsed * 1.7f;
+            float dx = (float)Math.cos(orbit) * 58f, dy = (float)Math.sin(orbit) * 58f;
+            shapes.setColor(.18f, .82f, 1f, .22f); shapes.circle(run.x + dx, run.y + dy, 17f, 16);
+            shapes.setColor(.72f, .96f, 1f, 1f); shapes.circle(run.x + dx, run.y + dy, 8f, 12);
+        }
         for (RogueRun.Enemy e : run.enemies) {
             if (e.warning > 0) {
                 shapes.setColor(1, .3f, .15f, .22f); shapes.circle(e.x, e.y, 9, 12);
@@ -193,6 +212,14 @@ public final class RogueBattleScreen extends ScreenAdapter {
         }
         shapes.end();
         shapes.begin(ShapeRenderer.ShapeType.Line);
+        for (RogueRun.Enemy e : run.enemies) if (run.isBossPhaseShifting(e)) {
+            float pulse = e.radius * 1.45f + 9f * sin(run.elapsed * 9f);
+            boolean enrage = run.bossPhase(e) == 4;
+            shapes.setColor(enrage ? 1f : .18f, enrage ? .22f : .92f, enrage ? .12f : 1f, .9f);
+            shapes.circle(e.x, e.y, pulse, 40);
+            shapes.setColor(1f, .28f, .18f, .58f);
+            shapes.circle(e.x, e.y, pulse + 13f, 40);
+        }
         for (RogueRun.Enemy e : run.enemies) if (e.warning > 0) {
             shapes.setColor(1, .45f, .24f, .85f);
             shapes.circle(e.x, e.y, e.radius * 1.3f + 15 + 5 * sin(e.warning * 15), 32);
@@ -232,7 +259,14 @@ public final class RogueBattleScreen extends ScreenAdapter {
         }
         if (run.state != RogueRun.State.PLAYING) {
             rect(0, 0, W, H, .005f, .012f, .035f, .88f);
-            if (run.state == RogueRun.State.UPGRADE) for (int i = 0; i < run.choices.size(); i++) panel(190 + i * 415, 285, 390, 280);
+            if (run.state == RogueRun.State.UPGRADE) {
+                hud.unproject(pointer.set(Gdx.input.getX(), Gdx.input.getY()));
+                for (int i = 0; i < run.choices.size(); i++) {
+                    RogueRun.Upgrade upgrade = run.choices.get(i);
+                    upgradePanel(190 + i * 415, 285, 390, 280, upgrade.rarity, hit(190 + i * 415, 285, 390, 280));
+                }
+                rerollButton(hit(REROLL_X, REROLL_Y, REROLL_W, REROLL_H), run.canReroll());
+            }
             else {
                 if (run.state == RogueRun.State.PAUSED) panel(565, 435, 470, 65);
                 panel(565, 340, 470, 65); panel(565, 245, 470, 65);
@@ -244,12 +278,13 @@ public final class RogueBattleScreen extends ScreenAdapter {
             text(normal, "EXPEDITION  /  SECTOR " + run.sector(), 45, 858, CYAN);
             text(normal, clock() + "   |   " + run.kills + " ELIMINATED", 1140, 858, Color.WHITE);
             text(small, "BARRAGE [" + key(GameSettings.KeyBinding.ABILITY) + "]  " + (run.abilityCooldown <= 0 ? "READY" : (int)Math.ceil(run.abilityCooldown) + "s"), 1140, 820, CYAN);
+            text(small, "RUN COINS  " + run.runCoins, 1140, 786, new Color(1f, .71f, .11f, 1f));
             text(small, "LV " + run.level + "    " + run.xp + " / " + run.xpNeeded() + " XP", 25, 105, Color.WHITE);
             text(small, "Click / drag to aim   |   " + key(GameSettings.KeyBinding.SHOOT) + " fire   |   ESC pause", 670, 42, CYAN);
             text(small, "MOVE " + key(GameSettings.KeyBinding.MOVE_UP) + "/" + key(GameSettings.KeyBinding.MOVE_LEFT) + "/" + key(GameSettings.KeyBinding.MOVE_DOWN) + "/" + key(GameSettings.KeyBinding.MOVE_RIGHT), 25, 42, CYAN);
             boolean bossAlive = false;
             for (RogueRun.Enemy e : run.enemies) if (e.kind == RogueRun.Kind.BOSS) {
-                bossAlive = true; centered(small, "BROOD COMMANDER" + (e.warning > 0 ? "  /  INCOMING" : ""), 845, Color.SALMON);
+                bossAlive = true; String phase = run.bossPhase(e) == 4 ? "ENRAGED" : "PHASE " + run.bossPhase(e); centered(small, "BROOD COMMANDER  /  " + (run.isBossPhaseShifting(e) ? "PHASE SHIFT" : phase) + (e.warning > 0 ? "  /  INCOMING" : ""), 845, Color.SALMON);
                 // Always point toward the boss, even while it is outside the camera.
                 float dx = e.x - camera.position.x, dy = e.y - camera.position.y;
                 float scale = Math.max(Math.abs(dx) / 690, Math.abs(dy) / 280);
@@ -262,12 +297,20 @@ public final class RogueBattleScreen extends ScreenAdapter {
             centered(normal, "LEVEL " + run.level + "  /  Combat is paused", 620, Color.WHITE);
             for (int i = 0; i < run.choices.size(); i++) {
                 RogueRun.Upgrade u = run.choices.get(i); float x = 215 + i * 415;
-                text(small, "0" + (i + 1) + "  /  FLIGHT SYSTEM", x, 530, CYAN);
-                text(normal, u.title, x, 472, Color.WHITE);
-                small.setColor(.7f, .8f, .88f, 1); small.draw(batch, u.description, x, 416, 340, Align.left, true);
-                text(small, "INSTALLED: " + run.rank(u), x, 353, CYAN);
-                text(small, "CLICK TO EQUIP", x, 315, Color.WHITE);
+                Color rarityColor = rarityColor(u.rarity);
+                text(small, "0" + (i + 1) + "  /  FLIGHT SYSTEM", x, 530, rarityColor);
+                text(normal, u.title.toUpperCase(), x, 476, Color.WHITE);
+                text(small, u.rarity.label, x, 443, rarityColor);
+                small.setColor(.7f, .8f, .88f, 1); small.draw(batch, u.description, x, 408, 340, Align.left, true);
+                String rankText = u == RogueRun.Upgrade.REPAIR ? "RESTORE 2 HEARTS" : u.limit == 1 ? "UNLOCK" : "RANK " + run.rank(u) + " -> " + (run.rank(u) + 1);
+                text(small, rankText, x, 334, rarityColor);
+                text(small, "CLICK TO EQUIP", x, 305, Color.WHITE);
             }
+            Color gold = new Color(1f, .71f, .11f, 1f);
+            centered(normal, run.nextRerollCost() == 0 ? "REROLL - FREE" : "REROLL - " + run.nextRerollCost(), 238, run.canReroll() ? gold : new Color(.42f, .31f, .14f, 1f));
+            if (run.freeRerollsRemaining() > 0) centered(small, run.freeRerollsRemaining() + " FREE REROLL" + (run.freeRerollsRemaining() == 1 ? "" : "S"), 184, gold);
+            else if (!run.canReroll()) centered(small, "NOT ENOUGH RUN COINS", 184, new Color(.85f, .35f, .24f, 1f));
+            centered(small, "RUN COINS  " + run.runCoins, 152, gold);
         } else {
             boolean paused = run.state == RogueRun.State.PAUSED;
             centered(title, paused ? "FLIGHT PAUSED" : run.state == RogueRun.State.WON ? "SECTOR SECURED" : "SHIP LOST", 670, CYAN);
@@ -280,11 +323,42 @@ public final class RogueBattleScreen extends ScreenAdapter {
         batch.end(); Gdx.gl.glDisable(GL20.GL_BLEND);
     }
     private String key(GameSettings.KeyBinding b) { return Input.Keys.toString(settings.getKeyBinding(b)); }
+    private Texture sharedHeartPickupTexture() {
+        Texture texture = new Texture(Gdx.files.internal("art/shared/pickups/heart_pickup.png"), true);
+        texture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
+        return texture;
+    }
+    /** A visual-only 0.96x–1.04x idle pulse; RogueRun.Pickup remains unchanged. */
+    private void drawHeartPickup(RogueRun.Pickup pickup) {
+        float size = 64f * (.96f + .04f * sin(pickup.age * 4f));
+        batch.draw(heartPickupTexture, pickup.x - size * .5f, pickup.y - size * .5f, size, size);
+    }
     private String clock() { int seconds = (int)run.elapsed; return String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60); }
     private void rect(float x, float y, float w, float h, float r, float g, float b, float a) { shapes.setColor(r, g, b, a); shapes.rect(x, y, w, h); }
     private void panel(float x, float y, float w, float h) {
         rect(x, y, w, h, .04f, .12f, .2f, 1); rect(x, y + h - 3, w, 3, .35f, .88f, 1, 1);
     }
+    private void upgradePanel(float x, float y, float w, float h, RogueRun.Rarity rarity, boolean hover) {
+        Color color = rarityColor(rarity);
+        float glow = hover ? 1f : .72f;
+        rect(x, y, w, h, .04f, .12f, .2f, .98f);
+        rect(x, y + h - 4, w, 4, color.r, color.g, color.b, glow);
+        rect(x, y, 2, h, color.r, color.g, color.b, glow * .72f);
+        rect(x + w - 2, y, 2, h, color.r, color.g, color.b, glow * .72f);
+        if (rarity == RogueRun.Rarity.LEGENDARY) {
+            float pulse = .45f + .18f * (1f + sin(run.elapsed * 3f));
+            rect(x - 3, y - 3, w + 6, 2, color.r, color.g, color.b, pulse);
+            rect(x - 3, y + h + 1, w + 6, 2, color.r, color.g, color.b, pulse);
+        }
+    }
+    private void rerollButton(boolean hover, boolean enabled) {
+        float glow = enabled ? (hover ? 1f : .72f) : .3f;
+        rect(REROLL_X, REROLL_Y, REROLL_W, REROLL_H, .04f, .09f, .16f, .98f);
+        rect(REROLL_X, REROLL_Y + REROLL_H - 3, REROLL_W, 3, 1f, .71f, .11f, glow);
+        rect(REROLL_X, REROLL_Y, 2, REROLL_H, 1f, .71f, .11f, glow);
+        rect(REROLL_X + REROLL_W - 2, REROLL_Y, 2, REROLL_H, 1f, .71f, .11f, glow);
+    }
+    private Color rarityColor(RogueRun.Rarity rarity) { return new Color(rarity.r, rarity.g, rarity.b, 1f); }
     private void text(BitmapFont f, String s, float x, float y, Color color) { f.setColor(color); f.draw(batch, s, x, y); }
     private void centered(BitmapFont f, String s, float y, Color color) { f.setColor(color); f.draw(batch, s, 0, y, W, Align.center, false); }
     private static float sin(float x) { return (float)Math.sin(x); }
@@ -299,5 +373,5 @@ public final class RogueBattleScreen extends ScreenAdapter {
     @Override public void resize(int w, int h) { world.update(w, h, false); hud.update(w, h, true); }
     @Override public void pause() { run.pause(); accumulator = 0; }
     @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { art.dispose(); shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
+    @Override public void dispose() { art.dispose(); heartPickupTexture.dispose(); shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
 }

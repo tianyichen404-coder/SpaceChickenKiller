@@ -1,7 +1,6 @@
 package com.spacechickenkiller.game;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -11,234 +10,138 @@ import java.util.Set;
 /** Deterministic, rendering-independent rules for one expedition. Nothing is persisted. */
 public final class RogueRun {
     public static final float ARENA_W = 3000, ARENA_H = 2200, BOSS_TIME = 300;
+    private static final float HEART_DROP_CHANCE = .07f;
     public enum State { PLAYING, UPGRADE, PAUSED, WON, LOST }
     public enum Kind { CHASER, SHOOTER, TANK, BOSS }
+    enum BossAttack { NONE, RADIAL, AIMED_BURST, WING_SALVO, SPIRAL }
+    public enum Rarity {
+        COMMON("COMMON", .263f, .820f, .478f), RARE("RARE", 1f, .624f, .263f), LEGENDARY("LEGENDARY", 1f, .271f, .271f);
+        public final String label; public final float r, g, b;
+        Rarity(String label, float r, float g, float b) { this.label = label; this.r = r; this.g = g; this.b = b; }
+    }
     public enum Upgrade {
-        DAMAGE("Hotshot", "+25% projectile damage", 6),
-        RAPID("Rapid fire", "Fire 15% faster", 5),
-        SPREAD("Split volley", "+2 projectiles per volley", 2),
-        PIERCE("Armor piercer", "Hit one additional enemy", 3),
-        SPEED("Ion engines", "+12% movement speed", 4),
-        HULL("Reinforced hull", "+1 maximum heart; heal 1", 3),
-        MAGNET("Tractor beam", "+70 pickup range", 4),
-        ABILITY("Barrage reactor", "Reduce barrage cooldown by 15%", 4),
-        REPAIR("Field repair", "Restore 2 hearts", Integer.MAX_VALUE);
-        public final String title, description;
-        final int limit;
-        Upgrade(String title, String description, int limit) {
-            this.title = title; this.description = description; this.limit = limit;
-        }
+        DAMAGE("Hotshot", "+25% projectile damage", 6, Rarity.COMMON),
+        RAPID("Rapid Fire", "Fire 15% faster", 5, Rarity.COMMON),
+        SPREAD("Split Volley", "+2 projectiles per volley", 2, Rarity.COMMON),
+        PIERCE("Armor Piercer", "Hit one additional enemy", 3, Rarity.COMMON),
+        SPEED("Ion Engines", "+12% movement speed", 4, Rarity.COMMON),
+        HULL("Reinforced Hull", "+1 maximum heart and restore 1", 3, Rarity.COMMON),
+        MAGNET("Tractor Beam", "+70 pickup range", 4, Rarity.COMMON),
+        ABILITY("Barrage Reactor", "Reduce Barrage cooldown by 15%", 4, Rarity.COMMON),
+        REPAIR("Field Repair", "Restore 2 hearts", Integer.MAX_VALUE, Rarity.COMMON),
+        HYPER_VELOCITY("Hyper Velocity", "+20% projectile speed", 4, Rarity.COMMON),
+        EXTENDED_BARREL("Extended Barrel", "+25% projectile lifetime", 3, Rarity.COMMON),
+        LUCKY_SALVAGE("Lucky Salvage", "+2% Heart drop chance", 4, Rarity.COMMON),
+        SCHOLAR_CORE("Scholar Core", "+15% XP gained", 4, Rarity.COMMON),
+        HEAVY_ROUNDS("Heavy Rounds", "+30% damage, but fire 8% slower", 3, Rarity.COMMON),
+        BOSS_HUNTER("Boss Hunter", "+20% damage against Boss enemies", 4, Rarity.COMMON),
+        ANTI_ARMOR("Anti-Armor", "+25% damage against Tank enemies", 4, Rarity.COMMON),
+        HEART_MAGNET("Heart Magnet", "+100 attraction range for Heart pickups", 3, Rarity.COMMON),
+        BARRAGE_VELOCITY("Barrage Velocity", "+20% Barrage projectile speed", 3, Rarity.COMMON),
+        BARRAGE_PIERCE("Barrage Pierce", "+1 Barrage penetration", 3, Rarity.COMMON),
+        LAST_STAND("Last Stand", "+20% damage while at 1 HP", 3, Rarity.COMMON),
+        CRITICAL_CORE("Critical Core", "+7.5% critical chance. Critical hits deal 2x damage.", 4, Rarity.RARE),
+        EXPLOSIVE_ROUNDS("Explosive Rounds", "Shots create a damaging explosion on impact.", 3, Rarity.RARE),
+        RICOCHET("Ricochet", "Shots bounce to another nearby enemy.", 3, Rarity.RARE),
+        PLASMA_BURN("Plasma Burn", "Shots ignite enemies for damage over time.", 3, Rarity.RARE),
+        CRYO_ROUNDS("Cryo Rounds", "Shots slow enemies.", 3, Rarity.RARE),
+        DEATH_BURST("Death Burst", "Destroyed enemies explode and damage nearby enemies.", 3, Rarity.RARE),
+        KILL_MOMENTUM("Kill Momentum", "Kills temporarily increase firing speed.", 3, Rarity.RARE),
+        REACTIVE_ARMOR("Reactive Armor", "Periodically blocks one incoming hit.", 3, Rarity.RARE),
+        KILL_RECHARGE("Kill Recharge", "Kills recharge your Barrage.", 3, Rarity.RARE),
+        REAR_CANNON("Rear Cannon", "Fire additional shots behind your ship.", 2, Rarity.RARE),
+        TWIN_BARRAGE("Twin Barrage", "Fire a second Barrage shortly after the first.", 1, Rarity.LEGENDARY),
+        GLASS_CANNON("Glass Cannon", "+60% damage, but lose 2 maximum hearts.", 1, Rarity.LEGENDARY),
+        SECOND_CHANCE("Second Chance", "Survive lethal damage once per expedition.", 1, Rarity.LEGENDARY),
+        HOMING_MISSILE("Homing Missile System", "Periodically launch a missile at a visible enemy.", 1, Rarity.LEGENDARY),
+        WINGMAN_DRONE("Wingman Drone", "Deploy a drone that automatically attacks nearby enemies.", 1, Rarity.LEGENDARY);
+        public final String title, description; public final int limit; public final Rarity rarity;
+        Upgrade(String title, String description, int limit, Rarity rarity) { this.title = title; this.description = description; this.limit = limit; this.rarity = rarity; }
     }
     static final class Enemy {
-        final int id;
-        final Kind kind;
-        float x, y, hp, maxHp, radius, speed, fire = 2, warning = 1.2f;
-        Enemy(int id, Kind kind, float x, float y, float hp, float radius, float speed) {
-            this.id = id; this.kind = kind; this.x = x; this.y = y;
-            this.hp = this.maxHp = hp; this.radius = radius; this.speed = speed;
-        }
+        final int id; final Kind kind; float x, y, hp, maxHp, radius, speed, fire = 2, warning = 1.2f;
+        float burnTime, burnDps, slowTime, slowAmount, bossAttackTimer, bossSecondaryAttackTimer, bossTransitionTimer, bossGateFloor;
+        int bossPhase=1, bossAttackIndex, bossAttackStep, bossSecondaryAttackStep;
+        BossAttack bossAttack=BossAttack.NONE, bossSecondaryAttack=BossAttack.NONE;
+        boolean suppressDeathBurst, bossGateActive;
+        Enemy(int id, Kind kind, float x, float y, float hp, float radius, float speed) { this.id=id; this.kind=kind; this.x=x; this.y=y; this.hp=this.maxHp=hp; this.radius=radius; this.speed=speed; }
     }
     static final class Shot {
-        float x, y, vx, vy, life = 1.8f, damage;
-        int hitsLeft;
-        final boolean hostile;
+        float x,y,vx,vy,life=1.8f,damage; int hitsLeft, bounces; boolean hostile, abilityShot, homing;
         final Set<Integer> hitIds = new HashSet<>();
-        Shot(float x, float y, float angle, float speed, float damage, int hits, boolean hostile) {
-            this.x = x; this.y = y; this.vx = (float)Math.cos(angle) * speed;
-            this.vy = (float)Math.sin(angle) * speed; this.damage = damage;
-            this.hitsLeft = hits; this.hostile = hostile;
-            if (hostile) life = 7;
-        }
+        Shot(float x,float y,float angle,float speed,float damage,int hits,boolean hostile) { this.x=x;this.y=y;vx=(float)Math.cos(angle)*speed;vy=(float)Math.sin(angle)*speed;this.damage=damage;hitsLeft=hits;this.hostile=hostile;if(hostile)life=7; }
     }
-    static final class Pickup {
-        float x, y, age;
-        final int value;
-        final boolean heart;
-        Pickup(float x, float y, int value, boolean heart) {
-            this.x = x; this.y = y; this.value = value; this.heart = heart;
-        }
+    enum PickupType { XP, HEART, RUN_COIN }
+    static final class Pickup { float x,y,age; final PickupType type; final int value; Pickup(float x,float y,PickupType type,int value){this.x=x;this.y=y;this.type=type;this.value=value;} }
+    static final class Effect { final float x,y; final int damage; final boolean hurt; float life=.45f; Effect(float x,float y,int damage,boolean hurt){this.x=x;this.y=y;this.damage=damage;this.hurt=hurt;} }
+    final List<Enemy> enemies=new ArrayList<>(); final List<Shot> shots=new ArrayList<>(); final List<Pickup> pickups=new ArrayList<>(); final List<Effect> effects=new ArrayList<>(); final List<Upgrade> choices=new ArrayList<>();
+    private final Random random; private final int[] ranks=new int[Upgrade.values().length]; private int nextId;
+    State state=State.PLAYING; float x=ARENA_W/2,y=ARENA_H/2,angle=(float)Math.PI/2;
+    float elapsed,invulnerable,fireCooldown,abilityCooldown,spawnCooldown=1.5f,killMomentumTime,reactiveArmorCooldown,twinBarrageTimer=-2f,homingMissileCooldown,droneCooldown;
+    int hp=5,maxHp=5,kills,level=1,xp,runCoins,rerollsUsed; boolean bossSpawned, secondChanceConsumed; private boolean abilityHeld;
+    public RogueRun(long seed){random=new Random(seed);} public int rank(Upgrade u){return ranks[u.ordinal()];} public int xpNeeded(){return 10+(level-1)*6;} public int sector(){return Math.min(5,1+(int)(elapsed/60));}
+    int bossPhase(Enemy enemy){return enemy.kind==Kind.BOSS?enemy.bossPhase:0;}
+    float bossPatternInterval(Enemy enemy){return enemy.bossPhase>=3?1.05f:2.1f;}
+    boolean isBossPhaseShifting(Enemy enemy){return enemy.kind==Kind.BOSS&&enemy.bossGateActive;}
+    public float damage(){ return 12f*(1+.25f*rank(Upgrade.DAMAGE))*(1+.30f*rank(Upgrade.HEAVY_ROUNDS))*(rank(Upgrade.GLASS_CANNON)>0?1.6f:1f)*(hp==1?1+.20f*rank(Upgrade.LAST_STAND):1f); }
+    public float fireInterval(){ float base=.25f*(float)Math.pow(.85,rank(Upgrade.RAPID))*(float)Math.pow(1.08,rank(Upgrade.HEAVY_ROUNDS)); return base/(killMomentumTime>0?1+.12f*rank(Upgrade.KILL_MOMENTUM):1f); }
+    public float abilityInterval(){return 18f*(float)Math.pow(.85,rank(Upgrade.ABILITY));}
+    public void togglePause(){if(state==State.PLAYING)state=State.PAUSED;else if(state==State.PAUSED)state=State.PLAYING;} public void pause(){if(state==State.PLAYING)state=State.PAUSED;}
+    public void update(float dt,float mx,float my,boolean shoot,boolean ability){update(dt,mx,my,shoot,ability,0,0,Float.MAX_VALUE,Float.MAX_VALUE,1);}
+    public void update(float dt,float mx,float my,boolean shoot,boolean ability,float cx,float cy,float vw,float vh,float zoom){
+        if(state!=State.PLAYING||dt<=0||!Float.isFinite(dt))return; dt=Math.min(dt,1f/30); elapsed+=dt; invulnerable=Math.max(0,invulnerable-dt); fireCooldown-=dt; abilityCooldown=Math.max(0,abilityCooldown-dt); killMomentumTime=Math.max(0,killMomentumTime-dt); reactiveArmorCooldown=Math.max(0,reactiveArmorCooldown-dt); twinBarrageTimer-=dt; homingMissileCooldown-=dt; droneCooldown-=dt;
+        float len=(float)Math.sqrt(mx*mx+my*my),speed=330*(1+.12f*rank(Upgrade.SPEED)); if(len>0){x+=mx/len*speed*dt;y+=my/len*speed*dt;} x=clamp(x,28,ARENA_W-28);y=clamp(y,28,ARENA_H-28);
+        if(shoot&&fireCooldown<=0){fireNormalVolley();fireCooldown=fireInterval();} if(ability&&!abilityHeld&&abilityCooldown<=0)castBarrage(false); abilityHeld=ability; if(twinBarrageTimer<=0&&twinBarrageTimer>-1){twinBarrageTimer=-2;castBarrage(true);}
+        if(rank(Upgrade.HOMING_MISSILE)>0&&homingMissileCooldown<=0&&nearestVisibleEnemy(cx,cy,vw,vh,zoom)!=null){Shot s=addShot(angle,false,x,y,700,damage()*1.4f,2);s.homing=true;s.life=4;homingMissileCooldown=4;}
+        if(rank(Upgrade.WINGMAN_DRONE)>0&&droneCooldown<=0&&nearestVisibleEnemy(cx,cy,vw,vh,zoom)!=null){float da=elapsed*1.7f;Shot s=addShot(da,false,x+(float)Math.cos(da)*58,y+(float)Math.sin(da)*58,900,damage()*.5f,1);s.homing=true;s.life=2.5f;droneCooldown=.65f;}
+        if(!bossSpawned&&elapsed>=BOSS_TIME){bossSpawned=true;spawn(Kind.BOSS);} spawnCooldown-=dt;if(spawnCooldown<=0&&enemies.size()<65){int n=bossSpawned?1:1+sector()/2;for(int i=0;i<n;i++){int roll=random.nextInt(100);spawn(elapsed>100&&roll<18?Kind.TANK:elapsed>35&&roll<45?Kind.SHOOTER:Kind.CHASER);}spawnCooldown=bossSpawned?3:Math.max(.75f,1.8f-elapsed/300);}
+        updateEnemies(dt,cx,cy,vw,vh,zoom); updateShots(dt); removeDeadEnemies(); updatePickups(dt); updateEffects(dt); if(hp<=0)state=State.LOST; else checkLevelUp();
     }
-    static final class Effect {
-        final float x, y;
-        final int damage;
-        final boolean hurt;
-        float life = .45f;
-        Effect(float x, float y, int damage, boolean hurt) {
-            this.x = x; this.y = y; this.damage = damage; this.hurt = hurt;
-        }
-    }
-    final List<Enemy> enemies = new ArrayList<>();
-    final List<Shot> shots = new ArrayList<>();
-    final List<Pickup> pickups = new ArrayList<>();
-    final List<Effect> effects = new ArrayList<>();
-    final List<Upgrade> choices = new ArrayList<>();
-    private final Random random;
-    private final int[] ranks = new int[Upgrade.values().length];
-    private int nextId;
-    State state = State.PLAYING;
-    float x = ARENA_W / 2, y = ARENA_H / 2, angle = (float)Math.PI / 2;
-    float elapsed, invulnerable, fireCooldown, abilityCooldown, spawnCooldown = 1.5f;
-    int hp = 5, maxHp = 5, kills, level = 1, xp;
-    boolean bossSpawned;
-    private boolean abilityHeld;
-
-    public RogueRun(long seed) { random = new Random(seed); }
-    public int rank(Upgrade upgrade) { return ranks[upgrade.ordinal()]; }
-    public int xpNeeded() { return 10 + (level - 1) * 6; }
-    public float damage() { return 12 * (1 + .25f * rank(Upgrade.DAMAGE)); }
-    public float fireInterval() { return .25f * (float)Math.pow(.85, rank(Upgrade.RAPID)); }
-    public float abilityInterval() { return 18 * (float)Math.pow(.85, rank(Upgrade.ABILITY)); }
-    public int sector() { return Math.min(5, 1 + (int)(elapsed / 60)); }
-    public void togglePause() {
-        if (state == State.PLAYING) state = State.PAUSED;
-        else if (state == State.PAUSED) state = State.PLAYING;
-    }
-    public void pause() { if (state == State.PLAYING) state = State.PAUSED; }
-
-    /** The screen supplies a fixed 1/120 second step. Non-playing states freeze all simulation. */
-    public void update(float dt, float moveX, float moveY, boolean shoot, boolean ability) {
-        if (state != State.PLAYING || dt <= 0 || !Float.isFinite(dt)) return;
-        dt = Math.min(dt, 1f / 30);
-        elapsed += dt;
-        invulnerable = Math.max(0, invulnerable - dt);
-        fireCooldown -= dt;
-        abilityCooldown = Math.max(0, abilityCooldown - dt);
-        float len = (float)Math.sqrt(moveX * moveX + moveY * moveY);
-        float speed = 330 * (1 + .12f * rank(Upgrade.SPEED));
-        if (len > 0) { x += moveX / len * speed * dt; y += moveY / len * speed * dt; }
-        x = clamp(x, 28, ARENA_W - 28); y = clamp(y, 28, ARENA_H - 28);
-        if (shoot && fireCooldown <= 0) {
-            int count = 1 + 2 * rank(Upgrade.SPREAD);
-            for (int i = 0; i < count; i++) addShot(angle + (i - (count - 1) / 2f) * .13f, false, x, y, 940, damage(), 1 + rank(Upgrade.PIERCE));
-            fireCooldown = fireInterval();
-        }
-        if (ability && !abilityHeld && abilityCooldown <= 0) {
-            for (int i = 0; i < 36; i++) addShot(i * (float)Math.PI / 18, false, x, y, 760, damage() * 2, 3 + rank(Upgrade.PIERCE));
-            abilityCooldown = abilityInterval();
-        }
-        abilityHeld = ability;
-        if (!bossSpawned && elapsed >= BOSS_TIME) { bossSpawned = true; spawn(Kind.BOSS); }
-        spawnCooldown -= dt;
-        if (spawnCooldown <= 0 && enemies.size() < 65) {
-            int n = bossSpawned ? 1 : 1 + sector() / 2;
-            for (int i = 0; i < n; i++) {
-                int roll = random.nextInt(100);
-                spawn(elapsed > 100 && roll < 18 ? Kind.TANK : elapsed > 35 && roll < 45 ? Kind.SHOOTER : Kind.CHASER);
-            }
-            spawnCooldown = bossSpawned ? 3f : Math.max(.75f, 1.8f - elapsed / 300);
-        }
-        for (Enemy e : enemies) {
-            e.warning -= dt;
-            if (e.warning > 0 || e.hp <= 0) continue;
-            float dx = x - e.x, dy = y - e.y, distance = (float)Math.sqrt(dx * dx + dy * dy);
-            float approach = (e.kind == Kind.SHOOTER || e.kind == Kind.BOSS) ? (distance > 460 ? 1 : distance < 320 ? -1 : 0) : 1;
-            if (distance > 0) { e.x += dx / distance * e.speed * approach * dt; e.y += dy / distance * e.speed * approach * dt; }
-            e.x = clamp(e.x, e.radius, ARENA_W - e.radius); e.y = clamp(e.y, e.radius, ARENA_H - e.radius);
-            if (distance < e.radius + 20) hurt();
-            e.fire -= dt;
-            if ((e.kind == Kind.SHOOTER || e.kind == Kind.BOSS) && e.fire <= 0) {
-                float a = (float)Math.atan2(dy, dx);
-                if (e.kind == Kind.BOSS) {
-                    int count = e.hp < e.maxHp * .5f ? 18 : 12;
-                    for (int i = 0; i < count; i++) addShot(a + i * (float)Math.PI * 2 / count, true, e.x, e.y, 220, 1, 1);
-                    for (int i = -1; i <= 1; i++) addShot(a + i * .18f, true, e.x, e.y, 330, 1, 1);
-                    e.fire = e.hp < e.maxHp * .5f ? 1.5f : 2.2f;
-                } else { addShot(a, true, e.x, e.y, 280, 1, 1); e.fire = 2.5f; }
-            }
-        }
-        for (Iterator<Shot> it = shots.iterator(); it.hasNext();) {
-            Shot s = it.next(); float oldX = s.x, oldY = s.y;
-            s.x += s.vx * dt; s.y += s.vy * dt; s.life -= dt;
-            if (s.hostile) {
-                if (segmentHits(oldX, oldY, s.x, s.y, x, y, 25)) { hurt(); s.life = 0; }
-            } else {
-                for (Enemy e : enemies) {
-                    if (e.warning > 0 || e.hp <= 0 || s.hitIds.contains(e.id)) continue;
-                    if (segmentHits(oldX, oldY, s.x, s.y, e.x, e.y, e.radius + 4)) {
-                        e.hp -= s.damage; s.hitIds.add(e.id);
-                        effect(e.x, e.y, (int)s.damage, false);
-                        if (--s.hitsLeft <= 0) { s.life = 0; break; }
-                    }
-                }
-            }
-            if (s.life <= 0 || s.x < -100 || s.y < -100 || s.x > ARENA_W + 100 || s.y > ARENA_H + 100) it.remove();
-        }
-        // Defeat takes priority over a simultaneous boss kill or heart pickup.
-        if (hp <= 0) { state = State.LOST; return; }
-        boolean bossKilled = false;
-        for (Iterator<Enemy> it = enemies.iterator(); it.hasNext();) {
-            Enemy e = it.next();
-            if (e.hp > 0) continue;
-            kills++;
-            if (e.kind == Kind.BOSS) bossKilled = true;
-            if (pickups.size() < 250) pickups.add(new Pickup(e.x, e.y, e.kind == Kind.TANK ? 9 : e.kind == Kind.SHOOTER ? 6 : 4, false));
-            if (random.nextFloat() < .07f && pickups.size() < 250) pickups.add(new Pickup(e.x + 15, e.y, 1, true));
-            it.remove();
-        }
-        for (Iterator<Pickup> it = pickups.iterator(); it.hasNext();) {
-            Pickup p = it.next(); p.age += dt;
-            float dx = x - p.x, dy = y - p.y, distance = (float)Math.sqrt(dx * dx + dy * dy);
-            if (distance < 105 + rank(Upgrade.MAGNET) * 70 && distance > 0) {
-                float travel = Math.min(distance, 540 * dt); p.x += dx / distance * travel; p.y += dy / distance * travel;
-            }
-            if (distance < 30 && (!p.heart || hp < maxHp)) {
-                if (p.heart) hp = Math.min(maxHp, hp + 1); else xp += p.value;
-                it.remove();
-            } else if (p.age > 90) it.remove();
-        }
-        for (Iterator<Effect> it = effects.iterator(); it.hasNext();) { Effect e = it.next(); e.life -= dt; if (e.life <= 0) it.remove(); }
-        if (hp <= 0) state = State.LOST;
-        else if (bossKilled) state = State.WON;
-        else checkLevelUp();
-    }
-    void checkLevelUp() {
-        if (xp < xpNeeded()) return;
-        xp -= xpNeeded(); level++;
-        List<Upgrade> pool = new ArrayList<>();
-        for (Upgrade u : Upgrade.values()) if (rank(u) < u.limit && (u != Upgrade.REPAIR || hp < maxHp)) pool.add(u);
-        // At extreme levels all permanent upgrades can be exhausted; emergency repair remains valid.
-        if (pool.isEmpty()) pool.add(Upgrade.REPAIR);
-        Collections.shuffle(pool, random); choices.clear();
-        choices.addAll(pool.subList(0, Math.min(3, pool.size()))); state = State.UPGRADE;
-    }
-    public void choose(int index) {
-        if (state != State.UPGRADE || index < 0 || index >= choices.size()) return;
-        Upgrade u = choices.get(index); ranks[u.ordinal()]++;
-        if (u == Upgrade.HULL) { maxHp++; hp = Math.min(maxHp, hp + 1); }
-        if (u == Upgrade.REPAIR) hp = Math.min(maxHp, hp + 2);
-        if (u == Upgrade.ABILITY) abilityCooldown = Math.min(abilityCooldown, abilityInterval());
-        choices.clear(); state = State.PLAYING; checkLevelUp();
-    }
-    void hurt() {
-        if (invulnerable > 0 || hp <= 0) return;
-        hp--; invulnerable = 1.3f; effect(x, y, 1, true);
-    }
-    private void effect(float x, float y, int damage, boolean hurt) {
-        if (effects.size() < 90) effects.add(new Effect(x, y, damage, hurt));
-    }
-    private void addShot(float angle, boolean hostile, float x, float y, float speed, float damage, int hits) {
-        if (shots.size() < 700) shots.add(new Shot(x, y, angle, speed, damage, hits, hostile));
-    }
-    private void spawn(Kind kind) {
-        float a = random.nextFloat() * (float)Math.PI * 2;
-        float sx = clamp(x + (float)Math.cos(a) * 900, 80, ARENA_W - 80);
-        float sy = clamp(y + (float)Math.sin(a) * 900, 80, ARENA_H - 80);
-        if (Math.hypot(sx - x, sy - y) < 500) { sx = x < ARENA_W / 2 ? ARENA_W - 100 : 100; sy = y < ARENA_H / 2 ? ARENA_H - 100 : 100; }
-        float scaling = 1 + elapsed / 400;
-        Enemy e;
-        switch (kind) {
-            case SHOOTER: e = new Enemy(++nextId, kind, sx, sy, 32 * scaling, 23, 105); break;
-            case TANK: e = new Enemy(++nextId, kind, sx, sy, 110 * scaling, 38, 72); break;
-            case BOSS: e = new Enemy(++nextId, kind, sx, sy, 2400, 80, 85); e.warning = 3; break;
-            default: e = new Enemy(++nextId, kind, sx, sy, 22 * scaling, 20, 120 + elapsed / 8);
-        }
-        enemies.add(e);
-    }
-    static boolean segmentHits(float ax, float ay, float bx, float by, float cx, float cy, float r) {
-        float dx = bx - ax, dy = by - ay, length2 = dx * dx + dy * dy;
-        float t = length2 == 0 ? 0 : clamp(((cx - ax) * dx + (cy - ay) * dy) / length2, 0, 1);
-        float ex = ax + t * dx - cx, ey = ay + t * dy - cy;
-        return ex * ex + ey * ey <= r * r;
-    }
-    static float clamp(float n, float low, float high) { return Math.max(low, Math.min(high, n)); }
+    private void fireNormalVolley(){int count=1+2*rank(Upgrade.SPREAD);for(int i=0;i<count;i++)configurePlayerShot(addShot(angle+(i-(count-1)/2f)*.13f,false,x,y,projectileSpeed(false),damage(),1+rank(Upgrade.PIERCE)),false);if(rank(Upgrade.REAR_CANNON)>0){int rear=rank(Upgrade.REAR_CANNON)==2?3:1;for(int i=0;i<rear;i++)configurePlayerShot(addShot(angle+(float)Math.PI+(i-(rear-1)/2f)*.18f,false,x,y,projectileSpeed(false),damage()*(rear==3?.7f:1f),1+rank(Upgrade.PIERCE)),false);}}
+    private void castBarrage(boolean twin){int count=36;for(int i=0;i<count;i++)configurePlayerShot(addShot(i*(float)Math.PI/18,false,x,y,projectileSpeed(true),damage()*2,3+rank(Upgrade.PIERCE)+rank(Upgrade.BARRAGE_PIERCE)),true);if(!twin){abilityCooldown=abilityInterval();if(rank(Upgrade.TWIN_BARRAGE)>0)twinBarrageTimer=.35f;}}
+    private float projectileSpeed(boolean abilityShot){return (abilityShot?760*(1+.20f*rank(Upgrade.BARRAGE_VELOCITY)):940*(1+.20f*rank(Upgrade.HYPER_VELOCITY)));}
+    private void configurePlayerShot(Shot s,boolean abilityShot){s.life*=1+.25f*rank(Upgrade.EXTENDED_BARREL);s.abilityShot=abilityShot;if(!abilityShot)s.bounces=rank(Upgrade.RICOCHET);}
+    private void updateEnemies(float dt,float cx,float cy,float vw,float vh,float zoom){for(Enemy e:enemies){if(e.burnTime>0){e.burnTime-=dt;damageEnemy(e,e.burnDps*dt);}e.slowTime=Math.max(0,e.slowTime-dt);e.warning-=dt;if(e.warning>0||e.hp<=0)continue;float dx=x-e.x,dy=y-e.y,d=(float)Math.sqrt(dx*dx+dy*dy);float approach=(e.kind==Kind.SHOOTER||e.kind==Kind.BOSS)?(d>460?1:d<320?-1:0):1;float factor=e.slowTime>0?1-e.slowAmount:1;if(e.kind==Kind.BOSS&&(e.bossAttack!=BossAttack.NONE||e.bossSecondaryAttack!=BossAttack.NONE))factor*=.65f;if(d>0){e.x+=dx/d*e.speed*factor*approach*dt;e.y+=dy/d*e.speed*factor*approach*dt;}e.x=clamp(e.x,e.radius,ARENA_W-e.radius);e.y=clamp(e.y,e.radius,ARENA_H-e.radius);if(d<e.radius+20)hurt();if(e.kind==Kind.BOSS){updateBoss(e,dt,(float)Math.atan2(dy,dx));continue;}e.fire-=dt;boolean visible=isInsideCameraView(e.x,e.y,e.radius,cx,cy,vw,vh,zoom);if(visible&&e.fire<=0){addShot((float)Math.atan2(dy,dx),true,e.x,e.y,280,1,1);e.fire=2.5f;}}}
+    private void updateBoss(Enemy boss,float dt,float aim){if(boss.bossTransitionTimer>0){boss.bossTransitionTimer-=dt;if(boss.bossTransitionTimer<=0)startBossAttack(boss,signatureAttack(boss.bossPhase));return;}boolean active=boss.bossAttack!=BossAttack.NONE||boss.bossSecondaryAttack!=BossAttack.NONE;if(active){if(boss.bossAttack!=BossAttack.NONE){boss.bossAttackTimer-=dt;if(boss.bossAttackTimer<=0)advanceBossAttack(boss,false,aim);}if(boss.bossSecondaryAttack!=BossAttack.NONE){boss.bossSecondaryAttackTimer-=dt;if(boss.bossSecondaryAttackTimer<=0)advanceBossAttack(boss,true,aim);}return;}boss.bossAttackTimer-=dt;if(boss.bossAttackTimer<=0){if(boss.bossPhase==4)startBossCombo(boss);else startBossAttack(boss,nextBossAttack(boss));}}
+    private BossAttack nextBossAttack(Enemy boss){BossAttack[] cycle=boss.bossPhase==1?new BossAttack[]{BossAttack.RADIAL,BossAttack.AIMED_BURST}:boss.bossPhase==2?new BossAttack[]{BossAttack.RADIAL,BossAttack.WING_SALVO}:new BossAttack[]{BossAttack.RADIAL,BossAttack.WING_SALVO,BossAttack.SPIRAL};return cycle[boss.bossAttackIndex++%cycle.length];}
+    private BossAttack signatureAttack(int phase){return phase==2?BossAttack.WING_SALVO:BossAttack.SPIRAL;}
+    private void startBossAttack(Enemy boss,BossAttack attack){boss.bossAttack=attack;boss.bossSecondaryAttack=BossAttack.NONE;boss.bossAttackStep=0;boss.bossAttackTimer=0;advanceBossAttack(boss,false,(float)Math.atan2(y-boss.y,x-boss.x));}
+    private void startBossCombo(Enemy boss){BossAttack[][] cycle={{BossAttack.SPIRAL,BossAttack.AIMED_BURST},{BossAttack.RADIAL,BossAttack.WING_SALVO},{BossAttack.SPIRAL,BossAttack.WING_SALVO},{BossAttack.RADIAL,BossAttack.AIMED_BURST}};BossAttack[] pair=cycle[boss.bossAttackIndex++%cycle.length];boss.bossAttack=pair[0];boss.bossSecondaryAttack=pair[1];boss.bossAttackStep=boss.bossSecondaryAttackStep=0;boss.bossAttackTimer=boss.bossSecondaryAttackTimer=0;float aim=(float)Math.atan2(y-boss.y,x-boss.x);advanceBossAttack(boss,false,aim);advanceBossAttack(boss,true,aim);}
+    private void advanceBossAttack(Enemy boss,boolean secondary,float aim){BossAttack attack=secondary?boss.bossSecondaryAttack:boss.bossAttack;int step=secondary?boss.bossSecondaryAttackStep:boss.bossAttackStep;switch(attack){case RADIAL:fireBossRadial(boss,16+(boss.bossPhase==4?5:0),220+(boss.bossPhase==4?20:0),0);finishBossAttack(boss,secondary);break;case AIMED_BURST:for(int i=-1;i<=1;i++)addShot(aim+i*.13f,true,boss.x,boss.y,330,1,1);finishBossAttack(boss,secondary);break;case WING_SALVO:fireBossWing(boss,aim);if(++step<2)setBossAttackState(boss,secondary,attack,step,.25f);else finishBossAttack(boss,secondary);break;case SPIRAL:fireBossRadial(boss,11,235,step*.157f);if(++step<5)setBossAttackState(boss,secondary,attack,step,.24f);else finishBossAttack(boss,secondary);break;default:break;}}
+    private void setBossAttackState(Enemy boss,boolean secondary,BossAttack attack,int step,float timer){if(secondary){boss.bossSecondaryAttack=attack;boss.bossSecondaryAttackStep=step;boss.bossSecondaryAttackTimer=timer;}else{boss.bossAttack=attack;boss.bossAttackStep=step;boss.bossAttackTimer=timer;}}
+    private void fireBossRadial(Enemy boss,int count,float speed,float offset){for(int i=0;i<count;i++)addShot(offset+i*((float)Math.PI*2/count),true,boss.x,boss.y,speed,1,1);}
+    private void fireBossWing(Enemy boss,float aim){for(int i=-3;i<=3;i++)addShot(aim+i*.16f,true,boss.x,boss.y,300,1,1);}
+    private void finishBossAttack(Enemy boss,boolean secondary){if(secondary)boss.bossSecondaryAttack=BossAttack.NONE;else boss.bossAttack=BossAttack.NONE;if(boss.bossAttack==BossAttack.NONE&&boss.bossSecondaryAttack==BossAttack.NONE){boss.bossAttackTimer=bossPatternInterval(boss);if(boss.bossGateActive)boss.bossGateActive=false;}}
+    private void updateShots(float dt){for(Iterator<Shot>it=shots.iterator();it.hasNext();){Shot s=it.next();float ox=s.x,oy=s.y;if(s.homing&&!s.hostile){Enemy t=nearestEnemy(s.x,s.y,s.hitIds);if(t!=null){float sp=(float)Math.sqrt(s.vx*s.vx+s.vy*s.vy),a=(float)Math.atan2(t.y-s.y,t.x-s.x);s.vx+=(float)Math.cos(a)*sp*.12f;s.vy+=(float)Math.sin(a)*sp*.12f;float n=(float)Math.sqrt(s.vx*s.vx+s.vy*s.vy);s.vx=s.vx/n*sp;s.vy=s.vy/n*sp;}}s.x+=s.vx*dt;s.y+=s.vy*dt;s.life-=dt;if(s.hostile){if(segmentHits(ox,oy,s.x,s.y,x,y,25)){hurt();s.life=0;}}else{for(Enemy e:enemies){if(e.warning>0||e.hp<=0||s.hitIds.contains(e.id))continue;if(segmentHits(ox,oy,s.x,s.y,e.x,e.y,e.radius+4)){hitEnemy(s,e);if(s.life<=0)break;}}}if(s.life<=0||s.x<-100||s.y<-100||s.x>ARENA_W+100||s.y>ARENA_H+100)it.remove();}}
+    private void hitEnemy(Shot s,Enemy e){float dmg=modifiedDamage(s.damage,e);damageEnemy(e,dmg);s.hitIds.add(e.id);effect(e.x,e.y,(int)dmg,false);if(rank(Upgrade.PLASMA_BURN)>0){e.burnTime=Math.max(e.burnTime,2.2f);e.burnDps=Math.max(e.burnDps,damage()*.10f*rank(Upgrade.PLASMA_BURN));}if(rank(Upgrade.CRYO_ROUNDS)>0){e.slowTime=Math.max(e.slowTime,1.6f);e.slowAmount=Math.max(e.slowAmount,.10f*rank(Upgrade.CRYO_ROUNDS));}if(!s.abilityShot&&rank(Upgrade.EXPLOSIVE_ROUNDS)>0)damageArea(e.x,e.y,32+18*rank(Upgrade.EXPLOSIVE_ROUNDS),damage()*(.35f+.15f*rank(Upgrade.EXPLOSIVE_ROUNDS)),true);if(s.bounces>0){Enemy next=nearestEnemy(e.x,e.y,s.hitIds);if(next!=null){s.bounces--;s.damage*=.7f;float a=(float)Math.atan2(next.y-e.y,next.x-e.x),sp=(float)Math.sqrt(s.vx*s.vx+s.vy*s.vy);s.vx=(float)Math.cos(a)*sp;s.vy=(float)Math.sin(a)*sp;return;}}if(--s.hitsLeft<=0)s.life=0;}
+    private float modifiedDamage(float base,Enemy e){float d=base;if(e.kind==Kind.BOSS)d*=1+.20f*rank(Upgrade.BOSS_HUNTER);if(e.kind==Kind.TANK)d*=1+.25f*rank(Upgrade.ANTI_ARMOR);if(random.nextFloat()<.075f*rank(Upgrade.CRITICAL_CORE))d*=2;return d;}
+    private void damageArea(float px,float py,float radius,float dmg,boolean suppressDeathBurst){for(Enemy e:enemies)if(e.hp>0&&dist2(px,py,e.x,e.y)<=(radius+e.radius)*(radius+e.radius)){damageEnemy(e,dmg);if(suppressDeathBurst)e.suppressDeathBurst=true;}effect(px,py,(int)dmg,false);}
+    private void damageEnemy(Enemy enemy,float damage){if(enemy.kind!=Kind.BOSS){enemy.hp-=damage;return;}if(enemy.bossGateActive){enemy.hp=Math.max(enemy.bossGateFloor,enemy.hp-damage);return;}float next=enemy.hp-damage,gate=bossGateForPhase(enemy.bossPhase);if(gate>0&&next<=gate){enemy.hp=gate;enemy.bossGateFloor=gate;enemy.bossGateActive=true;enemy.bossTransitionTimer=1f;enemy.bossPhase++;enemy.bossAttack=enemy.bossSecondaryAttack=BossAttack.NONE;enemy.bossAttackTimer=enemy.bossSecondaryAttackTimer=0;return;}enemy.hp=next;}
+    private float bossGateForPhase(int phase){return phase==1?9000f:phase==2?6000f:phase==3?3000f:0f;}
+    private void removeDeadEnemies(){boolean boss=false;for(Iterator<Enemy>it=enemies.iterator();it.hasNext();){Enemy e=it.next();if(e.hp>0)continue;kills++;if(e.kind==Kind.BOSS)boss=true;if(rank(Upgrade.DEATH_BURST)>0&&!e.suppressDeathBurst)damageArea(e.x,e.y,50+22*rank(Upgrade.DEATH_BURST),damage()*(.35f+.15f*rank(Upgrade.DEATH_BURST)),true);if(rank(Upgrade.KILL_MOMENTUM)>0)killMomentumTime=3;abilityCooldown=Math.max(0,abilityCooldown-(rank(Upgrade.KILL_RECHARGE)==1?.4f:rank(Upgrade.KILL_RECHARGE)==2?.7f:rank(Upgrade.KILL_RECHARGE)>=3?1f:0));if(pickups.size()<250)pickups.add(new Pickup(e.x,e.y,PickupType.XP,e.kind==Kind.TANK?9:e.kind==Kind.SHOOTER?6:4));dropRunCoin(e);if(random.nextFloat()<HEART_DROP_CHANCE+.02f*rank(Upgrade.LUCKY_SALVAGE)&&pickups.size()<250)pickups.add(new Pickup(e.x+15,e.y,PickupType.HEART,1));it.remove();}if(boss)state=State.WON;}
+    private void dropRunCoin(Enemy e){float chance;int value;switch(e.kind){case SHOOTER:chance=.35f;value=10;break;case TANK:chance=.60f;value=20;break;case BOSS:chance=1f;value=100;break;default:chance=.20f;value=5;}if(pickups.size()<250&&(chance>=1f||random.nextFloat()<chance))pickups.add(new Pickup(e.x-15,e.y,PickupType.RUN_COIN,value));}
+    private void updatePickups(float dt){for(Iterator<Pickup>it=pickups.iterator();it.hasNext();){Pickup p=it.next();p.age+=dt;float dx=x-p.x,dy=y-p.y,d=(float)Math.sqrt(dx*dx+dy*dy),range=105+rank(Upgrade.MAGNET)*70+(p.type==PickupType.HEART?rank(Upgrade.HEART_MAGNET)*100:0);if(d<range&&d>0){float travel=Math.min(d,540*dt);p.x+=dx/d*travel;p.y+=dy/d*travel;}if(d<30){if(p.type==PickupType.HEART)hp=Math.min(maxHp,hp+1);else if(p.type==PickupType.RUN_COIN)runCoins+=p.value;else xp+=(int)Math.ceil(p.value*(1+.15f*rank(Upgrade.SCHOLAR_CORE)));it.remove();}else if(p.age>90)it.remove();}}
+    private void updateEffects(float dt){for(Iterator<Effect>it=effects.iterator();it.hasNext();){Effect e=it.next();e.life-=dt;if(e.life<=0)it.remove();}}
+    void checkLevelUp(){if(xp<xpNeeded())return;xp-=xpNeeded();level++;rollUpgradeChoices();state=choices.isEmpty()?State.PLAYING:State.UPGRADE;}
+    /** Reusable seeded generator for future paid rerolls; it has no currency dependency. */
+    public void rollUpgradeChoices(){choices.clear();Set<Upgrade> used=new HashSet<>();for(int slot=0;slot<3;slot++){Upgrade u=rollOneUpgrade(rollRarity(),used);if(u==null)break;choices.add(u);used.add(u);}}
+    public int nextRerollCost(){return rerollsUsed<3?0:(rerollsUsed-2)*50;}
+    public int freeRerollsRemaining(){return Math.max(0,3-rerollsUsed);}
+    public boolean canReroll(){return state==State.UPGRADE&&!choices.isEmpty()&&runCoins>=nextRerollCost();}
+    /** Rerolls are expedition-scoped; this spends only Run Coins and retains the upgrade pause. */
+    public boolean rerollUpgrades(){if(!canReroll())return false;List<Upgrade> old=new ArrayList<>(choices);rollUpgradeChoices();if(choices.isEmpty()){choices.addAll(old);return false;}if(new HashSet<>(choices).equals(new HashSet<>(old))){rollUpgradeChoices();if(choices.isEmpty()){choices.addAll(old);return false;}}int cost=nextRerollCost();runCoins-=cost;rerollsUsed++;return true;}
+    private Rarity rollRarity(){return rarityForRoll(random.nextInt(100));}
+    static Rarity rarityForRoll(int n){return n<80?Rarity.COMMON:n<97?Rarity.RARE:Rarity.LEGENDARY;}
+    private Upgrade rollOneUpgrade(Rarity wanted,Set<Upgrade> used){List<Upgrade> pool=legalPool(wanted,used);if(pool.isEmpty()&&wanted==Rarity.LEGENDARY)pool=legalPool(Rarity.RARE,used);if(pool.isEmpty()&&(wanted==Rarity.LEGENDARY||wanted==Rarity.RARE))pool=legalPool(Rarity.COMMON,used);if(pool.isEmpty())for(Rarity r:Rarity.values()){pool=legalPool(r,used);if(!pool.isEmpty())break;}return pool.isEmpty()?null:pool.get(random.nextInt(pool.size()));}
+    private List<Upgrade> legalPool(Rarity rarity,Set<Upgrade> used){List<Upgrade> pool=new ArrayList<>();for(Upgrade u:Upgrade.values())if(u.rarity==rarity&&!used.contains(u)&&rank(u)<u.limit&&(u!=Upgrade.REPAIR||hp<maxHp))pool.add(u);return pool;}
+    public void choose(int index){if(state!=State.UPGRADE||index<0||index>=choices.size())return;Upgrade u=choices.get(index);ranks[u.ordinal()]++;if(u==Upgrade.HULL){maxHp++;hp=Math.min(maxHp,hp+1);}if(u==Upgrade.REPAIR)hp=Math.min(maxHp,hp+2);if(u==Upgrade.ABILITY)abilityCooldown=Math.min(abilityCooldown,abilityInterval());if(u==Upgrade.GLASS_CANNON){maxHp=Math.max(1,maxHp-2);hp=Math.min(hp,maxHp);}choices.clear();state=State.PLAYING;checkLevelUp();}
+    void hurt(){if(invulnerable>0||hp<=0)return;if(rank(Upgrade.REACTIVE_ARMOR)>0&&reactiveArmorCooldown<=0){reactiveArmorCooldown=rank(Upgrade.REACTIVE_ARMOR)==1?20:rank(Upgrade.REACTIVE_ARMOR)==2?15:10;effect(x,y,0,true);return;}if(hp==1&&rank(Upgrade.SECOND_CHANCE)>0&&!secondChanceConsumed){secondChanceConsumed=true;invulnerable=2;effect(x,y,0,true);return;}hp--;invulnerable=1.3f;effect(x,y,1,true);}
+    private Shot addShot(float a,boolean hostile,float sx,float sy,float speed,float dmg,int hits){if(shots.size()>=700)return new Shot(sx,sy,a,speed,dmg,hits,hostile);Shot s=new Shot(sx,sy,a,speed,dmg,hits,hostile);shots.add(s);return s;}
+    private Enemy nearestEnemy(float px,float py,Set<Integer> exclude){Enemy best=null;float bestD=Float.MAX_VALUE;for(Enemy e:enemies)if(e.warning<=0&&e.hp>0&&!exclude.contains(e.id)){float d=dist2(px,py,e.x,e.y);if(d<bestD){bestD=d;best=e;}}return best;}
+    private Enemy nearestVisibleEnemy(float cx,float cy,float vw,float vh,float zoom){Enemy best=null;float d=Float.MAX_VALUE;for(Enemy e:enemies)if(e.warning<=0&&e.hp>0&&isInsideCameraView(e.x,e.y,e.radius,cx,cy,vw,vh,zoom)){float v=dist2(x,y,e.x,e.y);if(v<d){d=v;best=e;}}return best;}
+    private void effect(float px,float py,int damage,boolean hurt){if(effects.size()<90)effects.add(new Effect(px,py,damage,hurt));}
+    private void spawn(Kind kind){float a=random.nextFloat()*(float)Math.PI*2,sx=clamp(x+(float)Math.cos(a)*900,80,ARENA_W-80),sy=clamp(y+(float)Math.sin(a)*900,80,ARENA_H-80);if(Math.hypot(sx-x,sy-y)<500){sx=x<ARENA_W/2?ARENA_W-100:100;sy=y<ARENA_H/2?ARENA_H-100:100;}float s=1+elapsed/400;Enemy e;switch(kind){case SHOOTER:e=new Enemy(++nextId,kind,sx,sy,32*s,23,105);break;case TANK:e=new Enemy(++nextId,kind,sx,sy,110*s,38,72);break;case BOSS:e=new Enemy(++nextId,kind,sx,sy,12000,80,85);e.warning=3;break;default:e=new Enemy(++nextId,kind,sx,sy,22*s,20,120+elapsed/8);}enemies.add(e);}
+    static boolean segmentHits(float ax,float ay,float bx,float by,float cx,float cy,float r){float dx=bx-ax,dy=by-ay,l=dx*dx+dy*dy,t=l==0?0:clamp(((cx-ax)*dx+(cy-ay)*dy)/l,0,1),ex=ax+t*dx-cx,ey=ay+t*dy-cy;return ex*ex+ey*ey<=r*r;}
+    static boolean isInsideCameraView(float x,float y,float radius,float cx,float cy,float vw,float vh,float zoom){float hw=vw*zoom*.5f,hh=vh*zoom*.5f,m=radius;return x+radius>=cx-hw-m&&x-radius<=cx+hw+m&&y+radius>=cy-hh-m&&y-radius<=cy+hh+m;}
+    static float clamp(float n,float low,float high){return Math.max(low,Math.min(high,n));} static float dist2(float ax,float ay,float bx,float by){float dx=ax-bx,dy=ay-by;return dx*dx+dy*dy;}
 }

@@ -3,7 +3,7 @@ package com.spacechickenkiller.game;
 import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.math.Vector2;
 
-/** Small world-space recovery item. Rendering is intentionally placeholder geometry. */
+/** Small world-space recovery item; its collision radius is independent from the glowing sprite. */
 public class HeartPickup {
     public static final float RADIUS = 24f;
     public final Vector2 position = new Vector2();
@@ -23,6 +23,6 @@ public class HeartPickup {
     }
 
     public float getPulse() {
-        return .82f + MathUtils.sin(elapsed * 4f) * .18f;
+        return .96f + MathUtils.sin(elapsed * 4f) * .04f;
     }
 }

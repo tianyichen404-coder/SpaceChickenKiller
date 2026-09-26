@@ -44,7 +44,8 @@ public class MenuHubScreen implements Screen {
     private Texture logo;
     private final Texture backNormal, backHover, backPressed;
     private final MainMenuPage mainPage;
-    private final LevelChoosePage levelPage;
+    private final LevelSelectPage levelSelectPage;
+    private final GameModePage gameModePage;
     private final CharacterSelectPage characterPage;
     private final SettingsPage settingsPage;
     private final GameSettings settings;
@@ -76,16 +77,16 @@ public class MenuHubScreen implements Screen {
             return false;
         } });
         backNormal = texture("ui/buttons/back_normal.png"); backHover = texture("ui/buttons/back_hover.png"); backPressed = texture("ui/buttons/back_pressed.png");
-        mainPage = new MainMenuPage(this); levelPage = new LevelChoosePage(this);
+        mainPage = new MainMenuPage(this); levelSelectPage = new LevelSelectPage(this); gameModePage = new GameModePage(this);
         characterPage = new CharacterSelectPage(this); settingsPage = new SettingsPage(this);
-        pageLayer.addActor(mainPage); pageLayer.addActor(levelPage); pageLayer.addActor(characterPage); pageLayer.addActor(settingsPage);
+        pageLayer.addActor(mainPage); pageLayer.addActor(levelSelectPage); pageLayer.addActor(gameModePage); pageLayer.addActor(characterPage); pageLayer.addActor(settingsPage);
         initializePages();
     }
     private void initializePages() {
         mainPage.setPosition(0f, 0f);
         mainPage.setVisible(true);
         mainPage.setTouchable(Touchable.childrenOnly);
-        for (Group page : new Group[] {levelPage, characterPage, settingsPage}) {
+        for (Group page : new Group[] {levelSelectPage, gameModePage, characterPage, settingsPage}) {
             page.setPosition(WIDTH, 0f);
             page.setVisible(false);
             page.setTouchable(Touchable.disabled);
@@ -99,8 +100,8 @@ public class MenuHubScreen implements Screen {
         if (currentPage == settingsPage) settingsPage.cancelRebinding();
         transitionBack();
     }
-    /** START GAME keeps its training shortcut; Level Select also offers expeditions. */
-    public void showStartGame() { launchBattle(false); }
+    /** Normal progression starts at Level Select; Training remains its first playable level. */
+    public void showStartGame() { showLevelSelect(); }
     public void launchBattle(final boolean rogue) {
         if (transitioning) return;
         transitioning = true;
@@ -114,7 +115,8 @@ public class MenuHubScreen implements Screen {
                 game.setScreen(rogue ? new RogueBattleScreen(game) : new TutorialBattleScreen(game))))
         ));
     }
-    public void showLevelChoose() { showSubmenu(levelPage); }
+    public void showLevelSelect() { showSubmenu(levelSelectPage); }
+    public void showGameMode() { showSubmenu(gameModePage); }
     public void showCharacterSelect() { showSubmenu(characterPage); }
     public void showSettings() { showSubmenu(settingsPage); }
 
@@ -203,8 +205,7 @@ public class MenuHubScreen implements Screen {
     private BitmapFont font(String path,int size) { FileHandle f=Gdx.files.internal(path); if(!f.exists()) return new BitmapFont(); FreeTypeFontGenerator g=new FreeTypeFontGenerator(f); try { FreeTypeFontParameter p=new FreeTypeFontParameter(); p.size=size; p.minFilter=Texture.TextureFilter.Linear; p.magFilter=Texture.TextureFilter.Linear; return g.generateFont(p); } finally { g.dispose(); } }
     private void buildFixedLayers() {
         FileHandle f=Gdx.files.internal("ui/logo.png"); if(f.exists()){ logo=new Texture(f); Image i=new Image(logo); i.setBounds(460,645,680,210); i.setTouchable(Touchable.disabled); logoLayer.addActor(i); }
-        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addHud("v0.3.0",1505,45,hudSmallFont);
+        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addHud("v0.3.1",1505,45,hudSmallFont);
     }
     private void addHud(String text,float x,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.setPosition(x,y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }
 }
-

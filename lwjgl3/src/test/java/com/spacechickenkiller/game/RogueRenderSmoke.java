@@ -35,8 +35,8 @@ public final class RogueRenderSmoke {
                         e.warning = 0; rogue.run.enemies.add(e);
                     }
                     rogue.run.invulnerable = .9f;
-                    for (int i = 0; i < 6; i++) rogue.run.pickups.add(new RogueRun.Pickup(1010 + i * 45, 970, 4, false));
-                    rogue.run.pickups.add(new RogueRun.Pickup(1900, 1140, 1, true));
+                    for (int i = 0; i < 6; i++) rogue.run.pickups.add(new RogueRun.Pickup(1010 + i * 45, 970, RogueRun.PickupType.XP, 4));
+                    rogue.run.pickups.add(new RogueRun.Pickup(1900, 1140, RogueRun.PickupType.HEART, 1));
                 }
                 if (frame == 218) {
                     rogue.run.shots.add(new RogueRun.Shot(rogue.run.x, rogue.run.y + 28, (float)Math.PI / 2, 940, 12, 1, false));

@@ -11,6 +11,7 @@ import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFontParameter;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
@@ -52,7 +53,7 @@ public class TutorialBattleScreen implements Screen {
     private static final float PLAYER_BLINK_INTERVAL = .12f;
     private static final float CHASER_SPEED = 185f, CHASER_RADIUS = 30f;
     private static final int CHASER_HEALTH = 3;
-    private static final float SHOOTER_SPEED = 125f, SHOOTER_RADIUS = 34f, SHOOTER_ATTACK_RANGE = 580f;
+    private static final float SHOOTER_SPEED = 125f, SHOOTER_RADIUS = 34f;
     private static final int SHOOTER_HEALTH = 8;
     /** The health-tutorial Shooter matches the player's projectile cadence. */
     private static final float SHOOTER_FIRE_INTERVAL = FIRE_INTERVAL, ENEMY_PROJECTILE_SPEED = BULLET_SPEED, ENEMY_PROJECTILE_LIFETIME = 5f, ENEMY_PROJECTILE_RADIUS = 9f;
@@ -64,6 +65,9 @@ public class TutorialBattleScreen implements Screen {
     private final OrthographicCamera worldCamera = new OrthographicCamera();
     private final FitViewport worldViewport = new FitViewport(WIDTH, HEIGHT, worldCamera);
     private final ShapeRenderer shapes = new ShapeRenderer();
+    /** Shared v0.3.0 expedition art, also used by Training without copying assets. */
+    private final SpriteBatch shipBatch = new SpriteBatch();
+    private final RogueArt trainingArt = new RogueArt();
     private final Stage hudStage = new Stage(new FitViewport(WIDTH, HEIGHT));
     private final Stage pauseStage = new Stage(new FitViewport(WIDTH, HEIGHT));
     private final Vector2 playerPosition = new Vector2();
@@ -82,13 +86,14 @@ public class TutorialBattleScreen implements Screen {
     private final Label abilityLabel;
     private final Texture heartFull;
     private final Texture heartEmpty;
+    /** Shared world pickup art; collision remains owned by HeartPickup.RADIUS. */
+    private final Texture heartPickupTexture;
     private final Actor heartsHud;
     private final TutorialController tutorial;
     private final TutorialObjectivePanel objectivePanel;
     private final MovementTutorialOverlay movementOverlay;
     private final TutorialPresentationLayer tutorialPresentation;
     private final AimTargetOverlay aimTargetOverlay;
-    private final FireTutorialOverlay fireTutorialOverlay;
     private final AbilityTutorialOverlay abilityTutorialOverlay;
     private final TrainingCompleteOverlay trainingCompleteOverlay;
     /** Static, non-attacking target used only by the weapons-training encounter. */
@@ -138,6 +143,8 @@ public class TutorialBattleScreen implements Screen {
         hudSmallFont = font("ui/fonts/hud.ttf", 21);
         heartFull = new Texture(Gdx.files.internal("ui/hud/heart_full.png"));
         heartEmpty = new Texture(Gdx.files.internal("ui/hud/heart_empty.png"));
+        heartPickupTexture = new Texture(Gdx.files.internal("art/shared/pickups/heart_pickup.png"), true);
+        heartPickupTexture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
         heartsHud = new HeartHud();
         coinsLabel = label("COINS\n0", hudFont, 1320f, 820f, 235f, Align.right);
         abilityLabel = label("ABILITY\nREADY", hudSmallFont, ABILITY_HUD_X, ABILITY_HUD_Y, ABILITY_HUD_WIDTH, Align.center);
@@ -152,8 +159,6 @@ public class TutorialBattleScreen implements Screen {
         hudStage.addActor(objectivePanel);
         movementOverlay = new MovementTutorialOverlay(pixel, hudSmallFont);
         hudStage.addActor(movementOverlay);
-        fireTutorialOverlay = new FireTutorialOverlay(pixel, hudSmallFont);
-        hudStage.addActor(fireTutorialOverlay);
         tutorialPresentation = new TutorialPresentationLayer(pixel, hudFont, hudSmallFont, WIDTH, HEIGHT);
         hudStage.addActor(tutorialPresentation);
         abilityTutorialOverlay = new AbilityTutorialOverlay(pixel, hudSmallFont);
@@ -189,6 +194,8 @@ public class TutorialBattleScreen implements Screen {
                     return true;
                 }
                 if (paused) return true;
+                // Narration uses a deliberate two-click flow: reveal text first, then Continue later.
+                if (tutorialPresentation.finishNarrationImmediately()) return true;
                 if (tutorial.isAimTrainingActive()) {
                     hudPointer.set(screenX, screenY); hudStage.screenToStageCoordinates(hudPointer);
                     if (aimTargetOverlay.hit(hudPointer.x, hudPointer.y)) { aimAtScreen(screenX, screenY); tutorial.reportAimHit(); }
@@ -521,7 +528,8 @@ public class TutorialBattleScreen implements Screen {
         if (abilityCooldown > 0f) abilityCooldown = Math.max(0f, abilityCooldown - delta);
     }
     private void updateFiringAndAbility() {
-        if (tutorial.canFire() && Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.SHOOT)) && fireCooldown <= 0f) {
+        // Training deliberately ignores the saved Auto Fire preference: only its combat phases may emit normal rounds.
+        if (tutorial.allowsWeaponFire() && fireCooldown <= 0f) {
             spawnBullet();
             fireCooldown = FIRE_INTERVAL;
         }
@@ -548,9 +556,6 @@ public class TutorialBattleScreen implements Screen {
                 break;
             case ACTIVE_AIMING:
                 skipped = tutorial.debugCompleteAiming();
-                break;
-            case ACTIVE_FIRING:
-                skipped = tutorial.debugCompleteFiring();
                 break;
             case ACTIVE_TARGET:
                 staticWeaponsTrainingTarget = null;
@@ -618,7 +623,6 @@ public class TutorialBattleScreen implements Screen {
         bullet.position.set(playerPosition).mulAdd(direction, PLAYER_RADIUS + 12f);
         bullet.velocity.set(direction).scl(BULLET_SPEED);
         bullets.add(bullet);
-        tutorial.reportBulletFired();
     }
     private void updateBullets(float delta) {
         for (int i = bullets.size - 1; i >= 0; i--) {
@@ -672,7 +676,7 @@ public class TutorialBattleScreen implements Screen {
     }
     private void updateEnemies(float delta) {
         for (TutorialEnemy enemy : enemies) {
-            boolean shouldFire = enemy.update(playerPosition, delta);
+            boolean shouldFire = enemy.update(playerPosition, delta, isInsideWorldCameraView(enemy.position.x, enemy.position.y, enemy.radius));
             clampToArena(enemy.position, enemy.radius);
             if (shouldFire && (enemy.type != TutorialEnemy.Type.SHOOTER || healthTutorialShooterFiringEnabled)) spawnEnemyProjectile(enemy);
         }
@@ -737,6 +741,16 @@ public class TutorialBattleScreen implements Screen {
         }
         worldCamera.update();
     }
+    /** Uses the actual battle camera extents (including zoom), not a player-distance approximation. */
+    private boolean isInsideWorldCameraView(float x, float y, float radius) {
+        float halfWidth = worldCamera.viewportWidth * worldCamera.zoom * .5f;
+        float halfHeight = worldCamera.viewportHeight * worldCamera.zoom * .5f;
+        float margin = radius;
+        return x + radius >= worldCamera.position.x - halfWidth - margin
+            && x - radius <= worldCamera.position.x + halfWidth + margin
+            && y + radius >= worldCamera.position.y - halfHeight - margin
+            && y - radius <= worldCamera.position.y + halfHeight + margin;
+    }
     private boolean canAcceptGameplayInput() {
         if (!waitingForGameplayKeyRelease) return true;
         if (Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_UP)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_DOWN)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_LEFT)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_RIGHT)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.SHOOT)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.ABILITY))) return false;
@@ -758,7 +772,7 @@ public class TutorialBattleScreen implements Screen {
     private void spawnChasers() {
         enemies.clear();
         for (int i = 0; i < 3; i++) {
-            TutorialEnemy enemy = new TutorialEnemy(TutorialEnemy.Type.CHASER, CHASER_RADIUS, CHASER_HEALTH, CHASER_SPEED, 0f, 0f);
+            TutorialEnemy enemy = new TutorialEnemy(TutorialEnemy.Type.CHASER, CHASER_RADIUS, CHASER_HEALTH, CHASER_SPEED, 0f);
             float angle = facingDegrees + 120f + i * 75f;
             enemy.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cosDeg(angle), MathUtils.sinDeg(angle)), 640f + i * 75f);
             clampToArena(enemy.position, enemy.radius);
@@ -768,7 +782,7 @@ public class TutorialBattleScreen implements Screen {
     private void spawnShooter() {
         enemies.clear();
         enemyProjectiles.clear();
-        TutorialEnemy shooter = new TutorialEnemy(TutorialEnemy.Type.SHOOTER, SHOOTER_RADIUS, SHOOTER_HEALTH, SHOOTER_SPEED, SHOOTER_ATTACK_RANGE, SHOOTER_FIRE_INTERVAL);
+        TutorialEnemy shooter = new TutorialEnemy(TutorialEnemy.Type.SHOOTER, SHOOTER_RADIUS, SHOOTER_HEALTH, SHOOTER_SPEED, SHOOTER_FIRE_INTERVAL);
         float angle = facingDegrees + 180f;
         shooter.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cosDeg(angle), MathUtils.sinDeg(angle)), 820f);
         clampToArena(shooter.position, shooter.radius);
@@ -789,7 +803,7 @@ public class TutorialBattleScreen implements Screen {
             float angle = facingDegrees + 360f * i / TutorialController.ABILITY_WAVE_ENEMY_COUNT;
             float variation = (i % 5 - 2) * (ABILITY_WAVE_RADIUS_VARIATION / 4f);
             TutorialEnemy enemy = new TutorialEnemy(TutorialEnemy.Type.ABILITY_TRAINING, ABILITY_ENEMY_RADIUS, 1,
-                    ABILITY_ENEMY_SPEED, 0f, 0f);
+                    ABILITY_ENEMY_SPEED, 0f);
             enemy.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cosDeg(angle), MathUtils.sinDeg(angle)), spawnRadius + variation);
             clampToArena(enemy.position, enemy.radius);
             if (!debugReadyFormation) enemy.beginFadeIn(ABILITY_WAVE_FADE_IN);
@@ -815,13 +829,19 @@ public class TutorialBattleScreen implements Screen {
         shapes.circle(0f, 0f, MAP_RADIUS, 128);
         shapes.setColor(.12f, .82f, 1f, .09f);
         shapes.circle(0f, 0f, MAP_RADIUS - 70f, 128);
+        shapes.end();
+        shipBatch.setProjectionMatrix(worldCamera.combined);
+        shipBatch.begin();
         drawTrainingTarget();
         drawEnemies();
         drawHeartPickup();
+        drawPlayer();
+        shipBatch.end();
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        drawTrainingTargetHealthBar();
         drawBullets();
         radialBarrage.draw(shapes);
         drawEnemyProjectiles();
-        drawPlayer();
         shapes.end();
         shapes.begin(ShapeRenderer.ShapeType.Line);
         shapes.setColor(.14f, .86f, 1f, .72f); shapes.circle(0f, 0f, MAP_RADIUS, 128);
@@ -841,24 +861,17 @@ public class TutorialBattleScreen implements Screen {
     private void drawPlayer() {
         // Classic invulnerability blink: entirely omit the ship on alternate intervals.
         if (isPlayerBlinking() && ((int)(blinkElapsed / PLAYER_BLINK_INTERVAL) % 2 == 1)) return;
-        float tipX = playerPosition.x + MathUtils.cosDeg(facingDegrees) * 38f;
-        float tipY = playerPosition.y + MathUtils.sinDeg(facingDegrees) * 38f;
-        float leftX = playerPosition.x + MathUtils.cosDeg(facingDegrees + 142f) * 27f;
-        float leftY = playerPosition.y + MathUtils.sinDeg(facingDegrees + 142f) * 27f;
-        float rightX = playerPosition.x + MathUtils.cosDeg(facingDegrees - 142f) * 27f;
-        float rightY = playerPosition.y + MathUtils.sinDeg(facingDegrees - 142f) * 27f;
-        shapes.setColor(.34f, .95f, 1f, 1f);
-        shapes.triangle(tipX, tipY, leftX, leftY, rightX, rightY);
-        shapes.setColor(.04f, .28f, .46f, 1f);
-        shapes.triangle(playerPosition.x + MathUtils.cosDeg(facingDegrees) * 16f, playerPosition.y + MathUtils.sinDeg(facingDegrees) * 16f, leftX, leftY, rightX, rightY);
+        trainingArt.drawTutorialPlayer(shipBatch, playerPosition.x, playerPosition.y, facingDegrees);
     }
     private void drawTrainingTarget() {
         if (staticWeaponsTrainingTarget == null) return;
+        float x = staticWeaponsTrainingTarget.position.x, y = staticWeaponsTrainingTarget.position.y;
+        float towardPlayer = MathUtils.atan2(playerPosition.y - y, playerPosition.x - x) * MathUtils.radiansToDegrees;
+        trainingArt.drawTutorialEnemy(shipBatch, RogueRun.Kind.TANK, x, y, staticWeaponsTrainingTarget.radius * 2.7f, towardPlayer, 1f);
+    }
+    private void drawTrainingTargetHealthBar() {
+        if (staticWeaponsTrainingTarget == null) return;
         float x = staticWeaponsTrainingTarget.position.x, y = staticWeaponsTrainingTarget.position.y, radius = staticWeaponsTrainingTarget.radius;
-        shapes.setColor(.98f, .43f, .16f, 1f);
-        shapes.circle(x, y, radius, 6);
-        shapes.setColor(.24f, .08f, .05f, 1f);
-        shapes.circle(x, y, radius - 10f, 6);
         float barWidth = 82f, barY = y + radius + 19f;
         shapes.setColor(.015f, .04f, .09f, .95f); shapes.rect(x - barWidth / 2f, barY, barWidth, 7f);
         shapes.setColor(.20f, .94f, .82f, 1f); shapes.rect(x - barWidth / 2f + 1f, barY + 1f,
@@ -870,40 +883,20 @@ public class TutorialBattleScreen implements Screen {
     }
     private void drawEnemies() {
         for (TutorialEnemy enemy : enemies) {
-            float alpha = enemy.getVisualAlpha();
-            if (enemy.type == TutorialEnemy.Type.CHASER) {
-                shapes.setColor(.95f, .25f, .12f, alpha);
-                shapes.circle(enemy.position.x, enemy.position.y, enemy.radius, 10);
-                shapes.setColor(.28f, .04f, .02f, alpha);
-                shapes.circle(enemy.position.x, enemy.position.y, enemy.radius - 11f, 10);
-            } else if (enemy.type == TutorialEnemy.Type.SHOOTER) {
-                shapes.setColor(.98f, .56f, .12f, alpha);
-                shapes.rect(enemy.position.x - enemy.radius, enemy.position.y - enemy.radius, enemy.radius * 2f, enemy.radius * 2f);
-                shapes.setColor(.30f, .09f, .02f, alpha);
-                shapes.rect(enemy.position.x - enemy.radius + 10f, enemy.position.y - enemy.radius + 10f, (enemy.radius - 10f) * 2f, (enemy.radius - 10f) * 2f);
-            } else {
-                shapes.setColor(.95f, .16f, .30f, alpha);
-                shapes.circle(enemy.position.x, enemy.position.y, enemy.radius, 8);
-                shapes.setColor(.34f, .03f, .10f, alpha);
-                shapes.circle(enemy.position.x, enemy.position.y, enemy.radius - 8f, 8);
-            }
+            RogueRun.Kind artKind = enemy.type == TutorialEnemy.Type.SHOOTER ? RogueRun.Kind.SHOOTER : RogueRun.Kind.CHASER;
+            float towardPlayer = MathUtils.atan2(playerPosition.y - enemy.position.y, playerPosition.x - enemy.position.x) * MathUtils.radiansToDegrees;
+            trainingArt.drawTutorialEnemy(shipBatch, artKind, enemy.position.x, enemy.position.y, enemy.radius * 2.8f, towardPlayer, enemy.getVisualAlpha());
         }
     }
-    /** Placeholder world item: a bobbing, glowing heart silhouette. */
+    /** Shared pickup art with the original item's gentle world-space bob/pulse. */
     private void drawHeartPickup() {
         if (heartPickup == null) return;
         float x = heartPickup.position.x;
         float y = heartPickup.getDisplayY();
-        float radius = HeartPickup.RADIUS;
-        float glow = heartPickup.getPulse();
-        shapes.setColor(.14f, .92f, 1f, .16f * glow);
-        shapes.circle(x, y, radius + 16f, 24);
-        shapes.setColor(1f, .22f, .34f, 1f);
-        shapes.circle(x - radius * .42f, y + radius * .18f, radius * .58f, 16);
-        shapes.circle(x + radius * .42f, y + radius * .18f, radius * .58f, 16);
-        shapes.triangle(x - radius, y + radius * .18f, x + radius, y + radius * .18f, x, y - radius);
-        shapes.setColor(.98f, .76f, .80f, .95f);
-        shapes.circle(x - radius * .24f, y + radius * .30f, radius * .16f, 10);
+        float size = 86f * heartPickup.getPulse();
+        shipBatch.setColor(1f, 1f, 1f, .96f);
+        shipBatch.draw(heartPickupTexture, x - size * .5f, y - size * .5f, size, size);
+        shipBatch.setColor(Color.WHITE);
     }
     private void drawEnemyProjectiles() {
         shapes.setColor(1f, .25f, .08f, 1f);
@@ -950,8 +943,6 @@ public class TutorialBattleScreen implements Screen {
         if (aimTargetOverlay.hasActiveTarget()) {
             tutorialPresentation.setAimTargetCallout(aimTargetOverlay.getTargetX(), aimTargetOverlay.getTargetY());
         }
-        fireTutorialOverlay.setFrozen(paused || pauseTransitioning || returningToMenu);
-        fireTutorialOverlay.sync(settings, tutorial);
         abilityTutorialOverlay.setFrozen(paused || pauseTransitioning || returningToMenu);
         abilityTutorialOverlay.sync(settings, tutorial);
     }
@@ -973,7 +964,7 @@ public class TutorialBattleScreen implements Screen {
     @Override public void resize(int width, int height) { worldViewport.update(width, height, false); hudStage.getViewport().update(width, height, true); pauseStage.getViewport().update(width, height, true); }
     @Override public void pause() { } @Override public void resume() { }
     @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { hudStage.dispose(); pauseStage.dispose(); shapes.dispose(); pixel.dispose(); heartFull.dispose(); heartEmpty.dispose(); hudFont.dispose(); hudSmallFont.dispose(); }
+    @Override public void dispose() { hudStage.dispose(); pauseStage.dispose(); shapes.dispose(); shipBatch.dispose(); trainingArt.dispose(); pixel.dispose(); heartFull.dispose(); heartEmpty.dispose(); heartPickupTexture.dispose(); hudFont.dispose(); hudSmallFont.dispose(); }
     private class HeartHud extends Actor {
         private static final float HEART_SIZE = 36f;
         private static final float HEART_GAP = 10f;

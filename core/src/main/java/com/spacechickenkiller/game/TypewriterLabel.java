@@ -11,7 +11,8 @@ public class TypewriterLabel extends Label {
     public TypewriterLabel(LabelStyle style) { super("", style); }
     public void begin(String text) { fullText = text == null ? "" : text; revealed = 0f; setText(""); }
     public boolean isComplete() { return revealed >= fullText.length(); }
-    public void finish() { revealed = fullText.length(); setText(fullText); }
+    /** Reveals the current text without changing the tutorial's phase or Continue state. */
+    public void finishImmediately() { revealed = fullText.length(); setText(fullText); }
     @Override public void act(float delta) {
         super.act(delta);
         if (isComplete()) return;

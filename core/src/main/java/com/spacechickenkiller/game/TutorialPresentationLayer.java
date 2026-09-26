@@ -51,7 +51,6 @@ public class TutorialPresentationLayer extends Group {
             case INTRO_OVERVIEW: showNarrative(tutorial, 420f, 286f, 760f, 210f, 410f, 280f, 780f, 260f, false); break;
             case EXPLAIN_MOVEMENT:
             case EXPLAIN_AIMING:
-            case EXPLAIN_FIRING:
                 showNarrative(tutorial, 405f, 392f, 790f, 190f, 395f, 386f, 810f, 230f, false);
                 spotlight.setFocus(465f, 706f, 670f, 154f, true);
                 break;
@@ -74,13 +73,12 @@ public class TutorialPresentationLayer extends Group {
                 showNarrative(tutorial, 405f, 245f, 790f, 270f, 395f, 239f, 810f, 325f, false);
                 spotlight.setFocus(18f, 808f, 170f, 72f, true); break;
             case EXPLAIN_INVULNERABILITY:
-                showNarrative(tutorial, 405f, 230f, 790f, 290f, 395f, 224f, 810f, 345f, false); break;
+                // Keep the blinking player and its spotlight clear above this compact low panel.
+                showNarrative(tutorial, 450f, 95f, 700f, 240f, 440f, 90f, 720f, 225f, false); break;
             case ACTIVE_MOVEMENT:
                 clearContinueState(); hideNarrative(); spotlight.setFocus(86f, 98f, 220f, 155f, true); showCallout("PRESS THE MOVEMENT KEYS\nTO MOVE", 75f, 265f, 330f); break;
             case ACTIVE_AIMING:
                 clearContinueState(); hideNarrative(); spotlight.clearFocus(); callout.setVisible(false); break;
-            case ACTIVE_FIRING:
-                clearContinueState(); hideNarrative(); spotlight.setFocus(610f, 95f, 380f, 160f, true); showCallout("HOLD TO FIRE", 610f, 265f, 380f); break;
             case ACTIVE_TARGET:
             case ACTIVE_CHASERS:
             case ACTIVE_SHOOTER:
@@ -121,8 +119,19 @@ public class TutorialPresentationLayer extends Group {
         if (y < edgeMargin) y = Math.min(getHeight() - calloutHeight - edgeMargin, targetY + verticalOffset);
         showCallout("CLICK HERE", x, y, calloutWidth);
     }
-    public boolean isBlockingGameplay() { return lastPhase != null && lastPhase != TutorialController.Phase.ACTIVE_MOVEMENT && lastPhase != TutorialController.Phase.ACTIVE_AIMING && lastPhase != TutorialController.Phase.ACTIVE_FIRING && lastPhase != TutorialController.Phase.ACTIVE_TARGET && lastPhase != TutorialController.Phase.ACTIVE_CHASERS && lastPhase != TutorialController.Phase.ACTIVE_SHOOTER && lastPhase != TutorialController.Phase.ACTIVE_HEART_PICKUP && lastPhase != TutorialController.Phase.ABILITY_WARNING && lastPhase != TutorialController.Phase.ABILITY_WAVE_APPROACH && lastPhase != TutorialController.Phase.ACTIVE_ABILITY && lastPhase != TutorialController.Phase.ABILITY_RESOLVING && lastPhase != TutorialController.Phase.COMPLETE; }
+    public boolean isBlockingGameplay() { return lastPhase != null && lastPhase != TutorialController.Phase.ACTIVE_MOVEMENT && lastPhase != TutorialController.Phase.ACTIVE_AIMING && lastPhase != TutorialController.Phase.ACTIVE_TARGET && lastPhase != TutorialController.Phase.ACTIVE_CHASERS && lastPhase != TutorialController.Phase.ACTIVE_SHOOTER && lastPhase != TutorialController.Phase.ACTIVE_HEART_PICKUP && lastPhase != TutorialController.Phase.ABILITY_WARNING && lastPhase != TutorialController.Phase.ABILITY_WAVE_APPROACH && lastPhase != TutorialController.Phase.ACTIVE_ABILITY && lastPhase != TutorialController.Phase.ABILITY_RESOLVING && lastPhase != TutorialController.Phase.COMPLETE; }
     public boolean canContinue() { return awaitingContinue; }
+    /**
+     * First-stage narration interaction: reveal text only. Continue remains unavailable until
+     * the ordinary post-text timing produces its prompt, so a single click cannot advance a phase.
+     */
+    public boolean finishNarrationImmediately() {
+        if (!usesNarrationTiming(lastPhase) || (title.isComplete() && body.isComplete())) return false;
+        title.finishImmediately();
+        body.finishImmediately();
+        afterText = 0f;
+        return true;
+    }
     /** Clears all Continue visual/input state immediately, before the controller changes to an active phase. */
     public boolean acceptContinue() {
         if (!awaitingContinue) return false;
@@ -169,7 +178,6 @@ public class TutorialPresentationLayer extends Group {
             || phase == TutorialController.Phase.INTRO_OVERVIEW
             || phase == TutorialController.Phase.EXPLAIN_MOVEMENT
             || phase == TutorialController.Phase.EXPLAIN_AIMING
-            || phase == TutorialController.Phase.EXPLAIN_FIRING
             || phase == TutorialController.Phase.EXPLAIN_TARGET
             || phase == TutorialController.Phase.EXPLAIN_CHASERS
             || phase == TutorialController.Phase.EXPLAIN_SHOOTER

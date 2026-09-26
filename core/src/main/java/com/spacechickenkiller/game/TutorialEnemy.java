@@ -7,7 +7,6 @@ public class TutorialEnemy extends DamageableTarget {
     public enum Type { CHASER, SHOOTER, ABILITY_TRAINING }
     public final Type type;
     public final float moveSpeed;
-    public final float attackRange;
     private final float fireInterval;
     private final Vector2 direction = new Vector2();
     private float fireCooldown;
@@ -15,11 +14,10 @@ public class TutorialEnemy extends DamageableTarget {
     private float fadeInDuration;
     private float fadeInElapsed;
 
-    public TutorialEnemy(Type type, float radius, int health, float moveSpeed, float attackRange, float fireInterval) {
+    public TutorialEnemy(Type type, float radius, int health, float moveSpeed, float fireInterval) {
         super(radius, health);
         this.type = type;
         this.moveSpeed = moveSpeed;
-        this.attackRange = attackRange;
         this.fireInterval = fireInterval;
         fireCooldown = fireInterval;
     }
@@ -35,7 +33,7 @@ public class TutorialEnemy extends DamageableTarget {
     }
     public float getVisualAlpha() { return visualAlpha; }
     /** @return true if a Shooter should emit one non-homing projectile this frame. */
-    public boolean update(Vector2 player, float delta) {
+    public boolean update(Vector2 player, float delta, boolean visibleToPlayer) {
         if (visualAlpha < 1f) {
             fadeInElapsed += delta;
             visualAlpha = Math.min(1f, fadeInElapsed / fadeInDuration);
@@ -43,8 +41,8 @@ public class TutorialEnemy extends DamageableTarget {
         direction.set(player).sub(position);
         float distance = direction.len();
         if (distance > .001f) direction.scl(1f / distance);
-        if (type == Type.CHASER || distance > attackRange) position.mulAdd(direction, moveSpeed * delta);
-        if (type != Type.SHOOTER || distance > attackRange) return false;
+        if (type == Type.CHASER || type == Type.SHOOTER || type == Type.ABILITY_TRAINING) position.mulAdd(direction, moveSpeed * delta);
+        if (type != Type.SHOOTER || !visibleToPlayer) return false;
         fireCooldown -= delta;
         if (fireCooldown > 0f) return false;
         fireCooldown = fireInterval;

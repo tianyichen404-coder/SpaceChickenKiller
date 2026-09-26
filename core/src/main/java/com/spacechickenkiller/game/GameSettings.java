@@ -34,7 +34,8 @@ public class GameSettings {
         try { screenShake = ScreenShake.valueOf(preferences.getString("screenShake", ScreenShake.LOW.name())); }
         catch (IllegalArgumentException ignored) { screenShake = ScreenShake.LOW; }
         damageFlash = preferences.getBoolean("damageFlash", true);
-        autoFire = preferences.getBoolean("autoFire", false);
+        // The default only applies when no preference exists; an explicitly saved OFF remains OFF.
+        autoFire = preferences.getBoolean("autoFire", true);
         damageNumbers = preferences.getBoolean("damageNumbers", true);
         cameraLock = preferences.getBoolean("cameraLock", true);
         fullscreen = preferences.getBoolean("fullscreen", false);
@@ -71,7 +72,7 @@ public class GameSettings {
         keyBindings[KeyBinding.MOVE_UP.ordinal()] = Input.Keys.W; keyBindings[KeyBinding.MOVE_DOWN.ordinal()] = Input.Keys.S;
         keyBindings[KeyBinding.MOVE_LEFT.ordinal()] = Input.Keys.A; keyBindings[KeyBinding.MOVE_RIGHT.ordinal()] = Input.Keys.D;
         keyBindings[KeyBinding.SHOOT.ordinal()] = Input.Keys.SPACE; keyBindings[KeyBinding.ABILITY.ordinal()] = Input.Keys.SHIFT_LEFT; keyBindings[KeyBinding.PAUSE.ordinal()] = Input.Keys.ESCAPE;
-        screenShake = ScreenShake.LOW; damageFlash = true; autoFire = false; damageNumbers = true; cameraLock = true; fpsLimit = 120;
+        screenShake = ScreenShake.LOW; damageFlash = true; autoFire = true; damageNumbers = true; cameraLock = true; fpsLimit = 120;
         Gdx.graphics.setForegroundFPS(fpsLimit); if (fullscreen) Gdx.graphics.setWindowedMode(WINDOW_WIDTH, WINDOW_HEIGHT); fullscreen = false; save();
     }
     private int clamp(int value) { return Math.max(0, Math.min(100, value)); }

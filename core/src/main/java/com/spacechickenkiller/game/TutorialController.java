@@ -4,17 +4,17 @@ import com.badlogic.gdx.Input;
 
 /** Owns Tutorial Phase One/Two progression and the permissions granted to battle systems. */
 public class TutorialController {
-    public enum State { INTRO, MOVEMENT, AIMING, FIRING, DUMMY_TARGET, CHASERS, SHOOTER, HEALTH, INVULNERABILITY, ITEM_DROP, HEART_PICKUP, ABILITY, COMPLETE, FAILED }
+    public enum State { INTRO, MOVEMENT, AIMING, DUMMY_TARGET, CHASERS, SHOOTER, HEALTH, INVULNERABILITY, ITEM_DROP, HEART_PICKUP, ABILITY, COMPLETE, FAILED }
     public enum Phase {
         INTRO_WELCOME, INTRO_OVERVIEW, EXPLAIN_MOVEMENT, ACTIVE_MOVEMENT, EXPLAIN_AIMING, ACTIVE_AIMING,
-        EXPLAIN_FIRING, ACTIVE_FIRING, EXPLAIN_TARGET, ACTIVE_TARGET, EXPLAIN_CHASERS, ACTIVE_CHASERS,
+        EXPLAIN_TARGET, ACTIVE_TARGET, EXPLAIN_CHASERS, ACTIVE_CHASERS,
         EXPLAIN_SHOOTER, ACTIVE_SHOOTER, EXPLAIN_HEALTH, EXPLAIN_INVULNERABILITY,
         EXPLAIN_ITEM_DROP, ACTIVE_HEART_PICKUP, EXPLAIN_HEART_PICKUP,
         ABILITY_WARNING, ABILITY_WAVE_APPROACH, EXPLAIN_ABILITY, ACTIVE_ABILITY, ABILITY_RESOLVING, EXPLAIN_ABILITY_COOLDOWN, COMPLETE
     }
 
     private static final float START_DELAY = .72f, MOVEMENT_REQUIRED = 350f;
-    private static final int AIM_CLICKS_REQUIRED = 3, BULLETS_REQUIRED = 8, CHASERS_REQUIRED = 3;
+    private static final int AIM_CLICKS_REQUIRED = 3, CHASERS_REQUIRED = 3;
     private static final float ABILITY_WARNING_DELAY = 1.5f, ABILITY_WAVE_APPROACH_DELAY = 2.7f, ABILITY_RESULT_DELAY = 2f;
     public static final int ABILITY_WAVE_ENEMY_COUNT = 28;
     private final GameSettings settings;
@@ -23,7 +23,7 @@ public class TutorialController {
     private float startDelay = START_DELAY, movementDistance, abilityPhaseElapsed;
     private boolean usedUp, usedDown, usedLeft, usedRight;
     private boolean targetSpawnRequested, chaserSpawnRequested, shooterSpawnRequested, heartPickupSpawnRequested, abilityWaveSpawnRequested, healthTutorialShown;
-    private int aimClicks, bulletsFired, chasersDestroyed, abilityEnemiesDestroyed;
+    private int aimClicks, chasersDestroyed, abilityEnemiesDestroyed;
 
     public TutorialController(GameSettings settings) { this.settings = settings; }
     public void update(float delta) {
@@ -51,7 +51,6 @@ public class TutorialController {
             case INTRO_OVERVIEW: setPhase(Phase.EXPLAIN_MOVEMENT, State.MOVEMENT); break;
             case EXPLAIN_MOVEMENT: setPhase(Phase.ACTIVE_MOVEMENT, State.MOVEMENT); break;
             case EXPLAIN_AIMING: setPhase(Phase.ACTIVE_AIMING, State.AIMING); break;
-            case EXPLAIN_FIRING: setPhase(Phase.ACTIVE_FIRING, State.FIRING); break;
             case EXPLAIN_TARGET: setPhase(Phase.ACTIVE_TARGET, State.DUMMY_TARGET); break;
             case EXPLAIN_CHASERS: chaserSpawnRequested = true; setPhase(Phase.ACTIVE_CHASERS, State.CHASERS); break;
             case EXPLAIN_SHOOTER: shooterSpawnRequested = true; setPhase(Phase.ACTIVE_SHOOTER, State.SHOOTER); break;
@@ -79,20 +78,16 @@ public class TutorialController {
         completeMovement();
         return true;
     }
-    public void reportAimHit() { if (phase == Phase.ACTIVE_AIMING && ++aimClicks >= AIM_CLICKS_REQUIRED) setPhase(Phase.EXPLAIN_FIRING, State.FIRING); }
+    public void reportAimHit() {
+        if (phase == Phase.ACTIVE_AIMING && ++aimClicks >= AIM_CLICKS_REQUIRED) {
+            targetSpawnRequested = true;
+            setPhase(Phase.EXPLAIN_TARGET, State.DUMMY_TARGET);
+        }
+    }
     /** Development-only convenience that still uses the regular aim-hit callback. */
     public boolean debugCompleteAiming() {
         if (phase != Phase.ACTIVE_AIMING) return false;
         while (phase == Phase.ACTIVE_AIMING) reportAimHit();
-        return true;
-    }
-    public void reportBulletFired() {
-        if (phase == Phase.ACTIVE_FIRING && ++bulletsFired >= BULLETS_REQUIRED) { targetSpawnRequested = true; setPhase(Phase.EXPLAIN_TARGET, State.DUMMY_TARGET); }
-    }
-    /** Development-only convenience that still uses the regular bullet-spawn callback. */
-    public boolean debugCompleteFiring() {
-        if (phase != Phase.ACTIVE_FIRING) return false;
-        while (phase == Phase.ACTIVE_FIRING) reportBulletFired();
         return true;
     }
     public void reportTargetDestroyed() { if (phase == Phase.ACTIVE_TARGET) setPhase(Phase.EXPLAIN_CHASERS, State.CHASERS); }
@@ -144,11 +139,10 @@ public class TutorialController {
     public boolean consumeAbilityWaveSpawnRequest() { boolean value = abilityWaveSpawnRequested; abilityWaveSpawnRequested = false; return value; }
     public State getState() { return state; }
     public Phase getPhase() { return phase; }
-    public boolean isWorldGameplayActive() { return state != State.FAILED && (phase == Phase.ACTIVE_MOVEMENT || phase == Phase.ACTIVE_AIMING || phase == Phase.ACTIVE_FIRING || phase == Phase.ACTIVE_TARGET || phase == Phase.ACTIVE_CHASERS || phase == Phase.ACTIVE_SHOOTER || phase == Phase.ACTIVE_HEART_PICKUP || phase == Phase.ABILITY_WARNING || phase == Phase.ABILITY_WAVE_APPROACH || phase == Phase.ACTIVE_ABILITY || phase == Phase.ABILITY_RESOLVING); }
+    public boolean isWorldGameplayActive() { return state != State.FAILED && (phase == Phase.ACTIVE_MOVEMENT || phase == Phase.ACTIVE_AIMING || phase == Phase.ACTIVE_TARGET || phase == Phase.ACTIVE_CHASERS || phase == Phase.ACTIVE_SHOOTER || phase == Phase.ACTIVE_HEART_PICKUP || phase == Phase.ABILITY_WARNING || phase == Phase.ABILITY_WAVE_APPROACH || phase == Phase.ACTIVE_ABILITY || phase == Phase.ABILITY_RESOLVING); }
     public boolean isPresentationActive() { return !isWorldGameplayActive() && phase != Phase.COMPLETE; }
     public boolean isMovementTrainingActive() { return phase == Phase.ACTIVE_MOVEMENT; }
     public boolean isAimTrainingActive() { return phase == Phase.ACTIVE_AIMING; }
-    public boolean isFireTrainingActive() { return phase == Phase.ACTIVE_FIRING; }
     public boolean isTargetTrainingActive() { return phase == Phase.ACTIVE_TARGET; }
     public boolean isChaserTrainingActive() { return phase == Phase.ACTIVE_CHASERS; }
     public boolean isShooterTrainingActive() { return phase == Phase.ACTIVE_SHOOTER; }
@@ -167,7 +161,8 @@ public class TutorialController {
     public boolean isInvulnerabilityExplanation() { return phase == Phase.EXPLAIN_INVULNERABILITY; }
     public boolean canMove() { return state != State.FAILED && (phase == Phase.ACTIVE_MOVEMENT || phase == Phase.ACTIVE_CHASERS || phase == Phase.ACTIVE_SHOOTER || phase == Phase.ACTIVE_HEART_PICKUP || phase == Phase.ABILITY_WARNING || phase == Phase.ABILITY_WAVE_APPROACH); }
     public boolean canAim() { return state != State.FAILED && (phase == Phase.ACTIVE_AIMING || phase == Phase.ACTIVE_TARGET || phase == Phase.ACTIVE_CHASERS || phase == Phase.ACTIVE_SHOOTER); }
-    public boolean canFire() { return state != State.FAILED && (phase == Phase.ACTIVE_FIRING || phase == Phase.ACTIVE_TARGET || phase == Phase.ACTIVE_CHASERS || phase == Phase.ACTIVE_SHOOTER); }
+    /** Training-only fire override: normal weapons automatically fire only in combat lessons. */
+    public boolean allowsWeaponFire() { return state != State.FAILED && (phase == Phase.ACTIVE_TARGET || phase == Phase.ACTIVE_CHASERS || phase == Phase.ACTIVE_SHOOTER); }
     /** TutorialBattleScreen grants Ability input only at the final instructed ability step. */
     public boolean canUseAbility() { return phase == Phase.ACTIVE_ABILITY; }
     public boolean canDamageTrainingTarget() { return phase == Phase.ACTIVE_TARGET; }
@@ -181,7 +176,7 @@ public class TutorialController {
         switch (phase) {
             case INTRO_WELCOME: return "WELCOME"; case INTRO_OVERVIEW: return "PILOT TRAINING";
             case EXPLAIN_MOVEMENT: return "MOVEMENT TRAINING"; case EXPLAIN_AIMING: return "TARGETING TRAINING";
-            case EXPLAIN_FIRING: return "WEAPONS TRAINING"; case EXPLAIN_TARGET: return "HOSTILE TARGET";
+            case EXPLAIN_TARGET: return "HOSTILE TARGET";
             case EXPLAIN_CHASERS: return "MOVING TARGETS"; case EXPLAIN_SHOOTER: return "DODGING";
             case EXPLAIN_HEALTH: return "HEALTH"; case EXPLAIN_INVULNERABILITY: return "TEMPORARY INVULNERABILITY";
             case EXPLAIN_ITEM_DROP: return "ITEM DROP";
@@ -197,7 +192,6 @@ public class TutorialController {
             case INTRO_OVERVIEW: return "In this level, you will learn how to move, attack, and play the game.";
             case EXPLAIN_MOVEMENT: return "First, let's learn how to move.";
             case EXPLAIN_AIMING: return "Click a target point to turn your ship toward it.";
-            case EXPLAIN_FIRING: return "Hold the fire key to continuously fire your weapon.";
             case EXPLAIN_TARGET: return "This is an enemy. Enemies will attack you during combat.\n\nDestroy the enemy using your weapon.";
             case EXPLAIN_CHASERS: return "Enemies will not stay still.\n\nKeep moving, aim carefully, and destroy the targets.";
             case EXPLAIN_SHOOTER: return "Some enemies can attack from a distance.\n\nKeep moving and avoid incoming fire.";
@@ -213,7 +207,7 @@ public class TutorialController {
     public String getHeading() {
         switch (state) {
             case INTRO: return "MISSION // PILOT TRAINING"; case MOVEMENT: return "MOVEMENT TRAINING"; case AIMING: return "TARGETING";
-            case FIRING: return "WEAPONS TRAINING"; case DUMMY_TARGET: return "DESTROY THE TRAINING TARGET";
+            case DUMMY_TARGET: return "DESTROY THE TRAINING TARGET";
             case CHASERS: return "DESTROY HOSTILES"; case SHOOTER: return "DODGE AND DESTROY";
             case HEALTH: return "HEALTH SYSTEM"; case INVULNERABILITY: return "INVULNERABILITY";
             case ITEM_DROP: return "ITEM DROP";
@@ -226,7 +220,6 @@ public class TutorialController {
         switch (state) {
             case INTRO: return "TRAINING SECTOR"; case MOVEMENT: return "USE MOVEMENT KEYS TO MOVE";
             case AIMING: return isAimTrainingActive() ? "CLICK THE RADAR TARGET" : "PREPARE TO TARGET";
-            case FIRING: return "HOLD [" + key(GameSettings.KeyBinding.SHOOT) + "] TO FIRE";
             case DUMMY_TARGET: return isTargetTrainingActive() ? "DESTROY THE TRAINING TARGET" : "HOSTILE TARGET DETECTED";
             case CHASERS: return isChaserTrainingActive() ? "ELIMINATE THE MOVING HOSTILES" : "MOVING HOSTILES DETECTED";
             case SHOOTER: return isShooterTrainingActive() ? "DODGE INCOMING FIRE" : "RANGED HOSTILE DETECTED";
@@ -240,7 +233,7 @@ public class TutorialController {
         switch (state) {
             case MOVEMENT: return "MOVEMENT " + Math.min(Math.round(movementDistance), Math.round(MOVEMENT_REQUIRED)) + " / " + Math.round(MOVEMENT_REQUIRED) + "   //   DIRECTIONS " + usedDirectionCount() + " / 4";
             case AIMING: return "TARGET " + Math.min(aimClicks + 1, AIM_CLICKS_REQUIRED) + " / " + AIM_CLICKS_REQUIRED;
-            case FIRING: return bulletsFired + " / " + BULLETS_REQUIRED; case CHASERS: return chasersDestroyed + " / " + CHASERS_REQUIRED;
+            case CHASERS: return chasersDestroyed + " / " + CHASERS_REQUIRED;
             case ABILITY: return abilityEnemiesDestroyed + " / " + ABILITY_WAVE_ENEMY_COUNT; default: return "";
         }
     }

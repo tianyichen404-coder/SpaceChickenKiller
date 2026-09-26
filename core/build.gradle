@@ -23,3 +23,9 @@ tasks.register('rogueTest', JavaExec) {
   enableAssertions = true
 }
 check.dependsOn rogueTest
+
+// RogueRunTest is an assertion-based JavaExec check, not a JUnit/TestNG suite.
+// Keep Gradle's empty discovery task from failing an otherwise valid build.
+tasks.named('test') {
+  failOnNoDiscoveredTests = false
+}
