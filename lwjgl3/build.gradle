@@ -226,3 +226,15 @@ tasks.register('rogueRenderSmoke', JavaExec) {
   environment '__GL_THREADED_OPTIMIZATIONS', '0'
   jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
+
+tasks.register('normalRenderSmoke', JavaExec) {
+  dependsOn testClasses, jar
+  classpath = files(sourceSets.test.output, tasks.jar.archiveFile)
+  mainClass = 'com.spacechickenkiller.game.NormalRenderSmoke'
+  def smokeDir = rootProject.file('build/normal-smoke-run')
+  workingDir = smokeDir
+  doFirst { smokeDir.mkdirs() }
+  systemProperty 'sck.screenshots', rootProject.file('build/screenshots').absolutePath
+  environment '__GL_THREADED_OPTIMIZATIONS', '0'
+  jvmArgs '--enable-native-access=ALL-UNNAMED'
+}

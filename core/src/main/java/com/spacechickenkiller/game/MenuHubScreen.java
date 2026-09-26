@@ -116,6 +116,24 @@ public class MenuHubScreen implements Screen {
         ));
     }
     public void showLevelSelect() { showSubmenu(levelSelectPage); }
+    /** A separate entry point; Training and Expedition retain their original launch path. */
+    public void launchNormalLevel() {
+        if (transitioning) return;
+        transitioning = true;
+        currentPage.setTouchable(Touchable.disabled);
+        fadeOverlay.clearActions(); fadeOverlay.getColor().a = 0f; fadeOverlay.setVisible(true);
+        fadeOverlay.addAction(Actions.sequence(Actions.fadeIn(.7f, Interpolation.fade),
+            Actions.run(() -> Gdx.app.postRunnable(() -> game.setScreen(new NormalLevelScreen(game))))));
+    }
+    /** Return from Normal directly to Level Select without exposing nonexistent future levels. */
+    public static MenuHubScreen atLevelSelect(Main game) {
+        MenuHubScreen hub = new MenuHubScreen(game);
+        hub.mainPage.setVisible(false); hub.mainPage.setTouchable(Touchable.disabled);
+        hub.levelSelectPage.setPosition(0, 0); hub.levelSelectPage.setVisible(true);
+        hub.levelSelectPage.setTouchable(Touchable.childrenOnly);
+        hub.cornerHudLayer.setVisible(false); hub.currentPage = hub.levelSelectPage;
+        return hub;
+    }
     public void showGameMode() { showSubmenu(gameModePage); }
     public void showCharacterSelect() { showSubmenu(characterPage); }
     public void showSettings() { showSubmenu(settingsPage); }
