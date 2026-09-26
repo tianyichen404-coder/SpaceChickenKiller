@@ -24,6 +24,14 @@ tasks.register('rogueTest', JavaExec) {
 }
 check.dependsOn rogueTest
 
+tasks.register('normalTest', JavaExec) {
+  dependsOn testClasses
+  classpath = sourceSets.test.runtimeClasspath
+  mainClass = 'com.spacechickenkiller.game.NormalLevelTest'
+  enableAssertions = true
+}
+check.dependsOn normalTest
+
 // RogueRunTest is an assertion-based JavaExec check, not a JUnit/TestNG suite.
 // Keep Gradle's empty discovery task from failing an otherwise valid build.
 tasks.named('test') {

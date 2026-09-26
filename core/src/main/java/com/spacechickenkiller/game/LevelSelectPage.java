@@ -9,7 +9,7 @@ class LevelSelectPage extends SimpleMenuPage {
                 "Learn movement, aiming, shooting and abilities.", true,
                 () -> hub.launchBattle(false)));
         addActor(new SelectionCard(hub, 835f, 255f, 555f, 205f,
-                "LEVEL 1", "COMING SOON",
-                "The first normal campaign mission is still in development.", false, null));
+                "LEVEL 1", "FIRST CONTACT",
+                "Five enemy waves. One boss. Hold the line.", true, hub::launchNormalLevel));
     }
 }

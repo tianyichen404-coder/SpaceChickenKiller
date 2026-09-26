@@ -1,0 +1,64 @@
+name: Normal Level prototype checks
+on:
+  push:
+    branches: [codex/normal-level-1]
+  pull_request:
+    branches: [dev-v0.4.0]
+permissions:
+  contents: read
+concurrency:
+  group: normal-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Build and deterministic Normal + Roguelike regression checks
+        run: bash gradlew build lwjgl3:compileTestJava --console=plain
+      - name: Install software display
+        run: sudo apt-get update -qq && sudo apt-get install -y xvfb libgl1-mesa-dri openbox xdotool
+      - name: Normal navigation, input, waves, boss, completion, retry and original modes
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: xvfb-run -a -s '-screen 0 1600x1024x24' bash gradlew lwjgl3:normalRenderSmoke lwjgl3:rogueRenderSmoke --console=plain
+      - name: Launch the actual desktop run task and close its window normally
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+        run: xvfb-run -a -s '-screen 0 1600x900x24' bash tools/check-desktop-launch.sh
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: normal-render-checks
+          path: |
+            build/screenshots/*.png
+            build/desktop-run.log
+          if-no-files-found: warn
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: gradlew.bat build
+        shell: pwsh
+        run: |
+          ./gradlew.bat build --console=plain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+      - name: gradlew.bat lwjgl3:run window startup and graceful close
+        shell: pwsh
+        run: ./tools/check-desktop-launch.ps1
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: normal-windows-checks
+          path: build/desktop-*.log
+          if-no-files-found: warn
