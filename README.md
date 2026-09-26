@@ -4,6 +4,14 @@
 
 A Java/libGDX 2D space PvE game developed for our COMP380 group project. This repository contains the current playable Training Level test build for teammate feedback.
 
+## In development: Normal Level 1 prototype
+
+Open **START GAME > LEVEL SELECT > LEVEL 1 — FIRST CONTACT**. This is a separate classic vertical shooter: WASD movement inside a fixed 1600x900 view, an always-upward ship, automatic forward fire, scrolling space, five authored waves and the Iron Beak boss. Left Shift uses radial barrage; ESC pauses. Mouse aiming is not used in Normal. Saved movement, ability and pause bindings are respected; Normal Auto Fire is always on independently of the other modes' setting.
+
+Training remains available from Level Select, and Roguelike remains under Game Mode. Normal does not use expedition upgrades, Run Coins, rerolls or permanent progression. This prototype does not create a new release or version tag. See [Normal Level 1 architecture and test guide](docs/normal-level-1.md).
+
+Run `gradlew.bat build` for both modes' deterministic checks, `gradlew.bat lwjgl3:normalRenderSmoke` for the Normal desktop/navigation check, or `gradlew.bat lwjgl3:run` to play. The smoke task requires a graphical desktop and writes screenshots to `build/screenshots`.
+
 ## Latest: Roguelike Systems Update (v0.3.1)
 
 Open **GAME MODE > ROGUELIKE EXPEDITION** for a run, or choose **START GAME > TRAINING LEVEL** for the guided normal-progression training mission.
@@ -37,7 +45,7 @@ Validation: `gradlew.bat core:rogueTest lwjgl3:jar` builds the game and runs the
 
 **SPACE remains the normal Shoot key by default.** Debug-skipped runs do not permanently claim the one-time Training completion reward.
 
-## Default Controls
+## Training / Roguelike Default Controls
 
 | Control | Action |
 | --- | --- |
@@ -107,7 +115,7 @@ Mention Camera Lock, key rebinding, or other relevant settings.
 
 ## Project Status
 
-This is an early playable development/test build. The expedition has its first integrated spacecraft and nebula art set. Training still uses its original prototype visuals; bullets and effects are procedural. Animation, audio, balance and normal campaign levels are still in development.
+This is an early playable development/test build. Training, the expedition and the first Normal level reuse the spacecraft art. Bullets and effects are procedural. Animation, audio and balance are still in development; Normal currently has only Level 1 and no campaign progression.
 
 ## Built With
 
