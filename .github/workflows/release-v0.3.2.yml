@@ -1,4 +1,4 @@
-name: Publish v0.3.2 Windows build
+name: Publish v0.3.2 Windows app
 
 on:
   push:
@@ -14,7 +14,7 @@ permissions:
 jobs:
   build-and-upload:
     runs-on: windows-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
 
     steps:
       - name: Check out exact v0.3.2 release
@@ -28,57 +28,94 @@ jobs:
           distribution: temurin
           java-version: "21"
 
-      - name: Build Windows runnable JAR
+      - name: Build executable fat JAR
         shell: pwsh
         run: |
-          .\gradlew.bat clean lwjgl3:jarWin --console=plain
+          .\gradlew.bat clean lwjgl3:jar --console=plain
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
-      - name: Package release ZIP
+      - name: Package Windows app with bundled Java runtime
         shell: pwsh
         run: |
           $ErrorActionPreference = "Stop"
-          $jar = Get-ChildItem "lwjgl3/build/libs" -Filter "*-win.jar" | Select-Object -First 1
+
+          $jar = Get-ChildItem "lwjgl3/build/libs" -Filter "SpaceChickenKiller-*.jar" |
+            Where-Object { $_.Name -notmatch "-(win|mac|linux)\.jar$" } |
+            Select-Object -First 1
+
           if (-not $jar) {
-            throw "Windows JAR was not produced by lwjgl3:jarWin"
+            throw "Executable fat JAR was not produced"
           }
 
-          $dist = Join-Path $PWD "release-dist"
-          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+          $windowsDir = Join-Path $PWD "build/windows"
+          $releaseDir = Join-Path $PWD "build/release"
+          New-Item -ItemType Directory -Force -Path $windowsDir | Out-Null
+          New-Item -ItemType Directory -Force -Path $releaseDir | Out-Null
 
-          $releaseJar = Join-Path $dist "SpaceChickenKiller-v0.3.2.jar"
-          Copy-Item $jar.FullName $releaseJar
+          $jpackageArgs = @(
+            "--type", "app-image",
+            "--input", "lwjgl3/build/libs",
+            "--main-jar", $jar.Name,
+            "--main-class", "com.spacechickenkiller.game.lwjgl3.Lwjgl3Launcher",
+            "--name", "SpaceChickenKiller",
+            "--app-version", "0.3.2",
+            "--dest", $windowsDir,
+            "--java-options", "--enable-native-access=ALL-UNNAMED"
+          )
+
+          if (Test-Path "lwjgl3/icons/logo.ico") {
+            $jpackageArgs += @("--icon", "lwjgl3/icons/logo.ico")
+          }
+
+          & jpackage @jpackageArgs
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+          $appDir = Join-Path $windowsDir "SpaceChickenKiller"
+          $exe = Join-Path $appDir "SpaceChickenKiller.exe"
+          $javaDll = Join-Path $appDir "runtime/bin/java.dll"
+
+          if (!(Test-Path $exe)) {
+            throw "Missing Windows launcher: $exe"
+          }
+
+          if (!(Test-Path $javaDll)) {
+            throw "Missing bundled Java runtime: $javaDll"
+          }
 
           $readme = @(
             "Space Chicken Killer v0.3.2",
             "",
-            "Windows desktop build.",
+            "Windows x64 build with a bundled Java runtime.",
             "",
-            "Requirements:",
-            "- Windows x64",
-            "- Java 21 or a compatible Java runtime",
+            "How to play:",
+            "1. Extract the entire ZIP.",
+            "2. Open the SpaceChickenKiller folder.",
+            "3. Double-click SpaceChickenKiller.exe.",
             "",
-            "Run from Command Prompt or PowerShell:",
-            "  java -jar SpaceChickenKiller-v0.3.2.jar",
+            "You do NOT need to install Java separately.",
             "",
-            "This package was built from the exact Git tag v0.3.2."
+            "Built from the exact Git tag v0.3.2."
           )
-          $readme | Set-Content -Encoding UTF8 (Join-Path $dist "README.txt")
+          $readme | Set-Content -Encoding UTF8 (Join-Path $appDir "README.txt")
 
-          $zip = Join-Path $PWD "SpaceChickenKiller-v0.3.2-Windows.zip"
+          $zip = Join-Path $releaseDir "SpaceChickenKiller-v0.3.2-win64.zip"
           if (Test-Path $zip) { Remove-Item $zip -Force }
-          Compress-Archive -Path (Join-Path $dist "*") -DestinationPath $zip -CompressionLevel Optimal
+          Compress-Archive -Path $appDir -DestinationPath $zip -CompressionLevel Optimal
 
-          if (-not (Test-Path $zip)) {
+          if (!(Test-Path $zip)) {
             throw "Release ZIP was not created"
           }
 
-          Write-Host "Created $zip"
+          Write-Host "Packaged app:"
+          Get-Item $exe | Format-List Name,Length,FullName
+          Write-Host "Bundled runtime:"
+          Get-Item $javaDll | Format-List Name,Length,FullName
+          Write-Host "Release ZIP:"
           Get-Item $zip | Format-List Name,Length,FullName
 
-      - name: Upload Windows build to existing v0.3.2 release
+      - name: Upload bundled Windows app to existing v0.3.2 release
         shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release upload v0.3.2 "SpaceChickenKiller-v0.3.2-Windows.zip" --clobber --repo "${{ github.repository }}"
+          gh release upload v0.3.2 "build/release/SpaceChickenKiller-v0.3.2-win64.zip" --clobber --repo "${{ github.repository }}"
