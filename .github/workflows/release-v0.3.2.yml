@@ -1,0 +1,81 @@
+name: Publish v0.3.2 Windows build
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - ".github/workflows/release-v0.3.2.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-upload:
+    runs-on: windows-latest
+
+    steps:
+      - name: Check out exact v0.3.2 release
+        uses: actions/checkout@v4
+        with:
+          ref: v0.3.2
+
+      - name: Set up Java 21
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+
+      - name: Build Windows runnable JAR
+        shell: pwsh
+        run: |
+          .\gradlew.bat clean lwjgl3:jarWin
+
+      - name: Package release ZIP
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = "Stop"
+          $jar = Get-ChildItem "lwjgl3/build/libs" -Filter "*-win.jar" | Select-Object -First 1
+          if (-not $jar) {
+            throw "Windows JAR was not produced by lwjgl3:jarWin"
+          }
+
+          $dist = Join-Path $PWD "release-dist"
+          New-Item -ItemType Directory -Force -Path $dist | Out-Null
+
+          $releaseJar = Join-Path $dist "SpaceChickenKiller-v0.3.2.jar"
+          Copy-Item $jar.FullName $releaseJar
+
+          @"
+Space Chicken Killer v0.3.2
+
+Windows desktop build.
+
+Requirements:
+- Windows x64
+- Java 21 or a compatible Java runtime
+
+Run from Command Prompt or PowerShell:
+  java -jar SpaceChickenKiller-v0.3.2.jar
+
+This package was built from the exact Git tag v0.3.2.
+"@ | Set-Content -Encoding UTF8 (Join-Path $dist "README.txt")
+
+          $zip = Join-Path $PWD "SpaceChickenKiller-v0.3.2-Windows.zip"
+          if (Test-Path $zip) { Remove-Item $zip -Force }
+          Compress-Archive -Path (Join-Path $dist "*") -DestinationPath $zip -CompressionLevel Optimal
+
+          if (-not (Test-Path $zip)) {
+            throw "Release ZIP was not created"
+          }
+
+          Write-Host "Created $zip"
+          Get-Item $zip | Format-List Name,Length,FullName
+
+      - name: Upload Windows build to existing v0.3.2 release
+        shell: pwsh
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release upload v0.3.2 "SpaceChickenKiller-v0.3.2-Windows.zip" --clobber --repo "${{ github.repository }}"
