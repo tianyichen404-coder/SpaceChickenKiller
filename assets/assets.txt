@@ -2,17 +2,9 @@ art/player/crimson/crimson-bank_left.png
 art/player/crimson/crimson-bank_right.png
 art/player/crimson/crimson-destroy.png
 art/player/crimson/crimson-hit.png
-art/player/crimson/crimson-idle-source.png
-art/player/crimson/crimson-idle.png
-art/player/crimson/crimson-master-piskel (2).png
-art/player/crimson/crimson-master-piskel (3).png
 art/player/crimson/crimson-master-piskel-idle (2).png
 art/player/crimson/crimson-master-piskel-muzzle-flash.png
-art/player/crimson/crimson-master-piskel.png
 art/player/crimson/crimson-rocket.png
-art/player/crimson/crimson-shoot-runtime.png
-art/player/crimson/crimson-shoot-source.png
-art/player/crimson/crimson-shoot.png
 art/player/pixel/player-bank_left.png
 art/player/pixel/player-bank_right.png
 art/player/pixel/player-destroy.png
@@ -34,16 +26,10 @@ ui/buttons/button_hover.png
 ui/buttons/button_normal.png
 ui/buttons/button_pressed.png
 ui/fonts/Pixelify_Sans/OFL.txt
-ui/fonts/Pixelify_Sans/PixelifySans-VariableFont_wght.ttf
-ui/fonts/Pixelify_Sans/README.txt
 ui/fonts/Pixelify_Sans/static/PixelifySans-Bold.ttf
-ui/fonts/Pixelify_Sans/static/PixelifySans-Medium.ttf
-ui/fonts/Pixelify_Sans/static/PixelifySans-Regular.ttf
-ui/fonts/Pixelify_Sans/static/PixelifySans-SemiBold.ttf
 ui/fonts/Rajdhani-SemiBold.ttf
 ui/fonts/Silkscreen/OFL.txt
 ui/fonts/Silkscreen/Silkscreen-Bold.ttf
-ui/fonts/Silkscreen/Silkscreen-Regular.ttf
 ui/fonts/VT323/OFL.txt
 ui/fonts/VT323/VT323-Regular.ttf
 ui/fonts/hud.ttf
