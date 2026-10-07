@@ -14,6 +14,7 @@ permissions:
 jobs:
   build-and-upload:
     runs-on: windows-latest
+    timeout-minutes: 20
 
     steps:
       - name: Check out exact v0.3.2 release
@@ -30,7 +31,8 @@ jobs:
       - name: Build Windows runnable JAR
         shell: pwsh
         run: |
-          .\gradlew.bat clean lwjgl3:jarWin
+          .\gradlew.bat clean lwjgl3:jarWin --console=plain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
       - name: Package release ZIP
         shell: pwsh
@@ -47,20 +49,21 @@ jobs:
           $releaseJar = Join-Path $dist "SpaceChickenKiller-v0.3.2.jar"
           Copy-Item $jar.FullName $releaseJar
 
-          @"
-Space Chicken Killer v0.3.2
-
-Windows desktop build.
-
-Requirements:
-- Windows x64
-- Java 21 or a compatible Java runtime
-
-Run from Command Prompt or PowerShell:
-  java -jar SpaceChickenKiller-v0.3.2.jar
-
-This package was built from the exact Git tag v0.3.2.
-"@ | Set-Content -Encoding UTF8 (Join-Path $dist "README.txt")
+          $readme = @(
+            "Space Chicken Killer v0.3.2",
+            "",
+            "Windows desktop build.",
+            "",
+            "Requirements:",
+            "- Windows x64",
+            "- Java 21 or a compatible Java runtime",
+            "",
+            "Run from Command Prompt or PowerShell:",
+            "  java -jar SpaceChickenKiller-v0.3.2.jar",
+            "",
+            "This package was built from the exact Git tag v0.3.2."
+          )
+          $readme | Set-Content -Encoding UTF8 (Join-Path $dist "README.txt")
 
           $zip = Join-Path $PWD "SpaceChickenKiller-v0.3.2-Windows.zip"
           if (Test-Path $zip) { Remove-Item $zip -Force }
