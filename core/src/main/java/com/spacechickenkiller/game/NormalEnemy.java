@@ -3,12 +3,20 @@ package com.spacechickenkiller.game;
 /** Normal-only movement paths: fixed entry lanes, fly-bys and finite stop-and-shoot passes. */
 public final class NormalEnemy {
     public enum Kind { SCOUT, GUNNER, TANK, BOSS }
-    public enum Path { STRAIGHT, DIAGONAL_LEFT, DIAGONAL_RIGHT, SWEEP, HOLD }
+    public enum Path { STRAIGHT, DIAGONAL_LEFT, DIAGONAL_RIGHT, SWEEP, HOLD, ASSAULT }
+    public enum AssaultState { ENTRY, COMBAT, ADVANCE }
+    public enum AssaultMotion { STRAFE, SWEEP }
+    public static final float ASSAULT_ENTRY_SPEED = 150f;
+    public static final float ASSAULT_HOLD_TIME = 6f;
+    public static final float ASSAULT_ADVANCE_SPEED = 80f;
     public final Kind kind;
     public final Path path;
-    public final float radius, size, maxHp, entryX, entryY;
+    public final float radius, size, maxHp, entryX, entryY, combatX, combatY;
+    public final float assaultEntrySpeed, assaultHoldDuration, assaultAdvanceSpeed, horizontalAmplitude, horizontalFrequency;
+    public final AssaultMotion assaultMotion;
     public float x, y, hp, age, fireCooldown = 1.2f, hitFlash;
     public int volleys;
+    public AssaultState assaultState = AssaultState.ENTRY;
 
     NormalEnemy(NormalWave.Spawn spawn, int bossHealth) {
         kind = spawn.kind; path = spawn.path;
@@ -18,6 +26,10 @@ public final class NormalEnemy {
         hp = maxHp; entryX = x = spawn.x;
         // Even the entire sprite begins above the viewport. No spawn can appear behind the player.
         entryY = y = NormalLevelController.HEIGHT + size / 2 + 20 + spawn.topOffset;
+        combatX = spawn.combatX; combatY = spawn.combatY;
+        assaultEntrySpeed = spawn.assaultEntrySpeed; assaultHoldDuration = spawn.assaultHoldDuration;
+        assaultAdvanceSpeed = spawn.assaultAdvanceSpeed; horizontalAmplitude = spawn.horizontalAmplitude;
+        horizontalFrequency = spawn.horizontalFrequency; assaultMotion = spawn.assaultMotion;
     }
 
     void update(float dt) {
@@ -29,6 +41,28 @@ public final class NormalEnemy {
                 float t = age - enterTime;
                 x = entryX + (float)Math.sin(t * .62f) * 460;
                 y = 705 + (float)Math.sin(t * .9f) * 22;
+            }
+        } else if (path == Path.ASSAULT) {
+            float entryTime = (entryY - combatY) / assaultEntrySpeed;
+            if (age < entryTime) {
+                assaultState = AssaultState.ENTRY;
+                float progress = age / entryTime;
+                x = entryX + (combatX - entryX) * progress;
+                y = entryY - age * assaultEntrySpeed;
+            } else {
+                float combatAge = age - entryTime;
+                float phase = combatAge * horizontalFrequency;
+                float wave = assaultMotion == AssaultMotion.SWEEP
+                    ? (float)(Math.sin(phase) * .78f + Math.sin(phase * .5f) * .22f)
+                    : (float)Math.sin(phase);
+                x = NormalLevelController.clamp(combatX + wave * horizontalAmplitude, size / 2 + 20, NormalLevelController.WIDTH - size / 2 - 20);
+                if (combatAge < assaultHoldDuration) {
+                    assaultState = AssaultState.COMBAT;
+                    y = combatY;
+                } else {
+                    assaultState = AssaultState.ADVANCE;
+                    y = combatY - (combatAge - assaultHoldDuration) * assaultAdvanceSpeed;
+                }
             }
         } else if (path == Path.HOLD) {
             float stopY = kind == Kind.TANK ? 640 : 685;
@@ -49,5 +83,9 @@ public final class NormalEnemy {
     }
 
     boolean canShoot() { return y + radius < NormalLevelController.HEIGHT && y > 100; }
+    /** Clamped presentation helpers keep world health UI valid through the death/removal frame. */
+    float healthFraction() { return NormalLevelController.clamp(hp / maxHp, 0, 1); }
+    int displayedHealth() { return Math.max(0, Math.min(Math.round(maxHp), Math.round(hp))); }
+    boolean breachedDefenseLine() { return kind != Kind.BOSS && y - radius <= NormalLevelController.BOTTOM_DEFENSE_LINE_Y; }
     boolean escaped() { return kind != Kind.BOSS && (y + size / 2 < 0 || x + size / 2 < 0 || x - size / 2 > NormalLevelController.WIDTH); }
 }

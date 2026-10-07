@@ -7,22 +7,60 @@ import java.util.List;
 /** Graphics-free, deterministic Normal simulation. It never reads RogueRun or PlayerProgress. */
 public final class NormalLevelController {
     public static final float WIDTH = 1600, HEIGHT = 900, PLAYER_SIZE = 80, PLAYER_RADIUS = 18;
+    public static final float DEFAULT_NORMAL_FIRE_INTERVAL = .18f;
+    public static final float DEFAULT_SINGLE_PROJECTILE_BASE_DAMAGE = 8f;
+    public static final float DEFAULT_PROJECTILE_SPEED = 920f;
+    public static final int CRIMSON_ROCKETS_PER_VOLLEY = 2;
+    public static final float CRIMSON_ROCKET_FIRE_INTERVAL = 2.0f;
+    /** One rocket is intentionally four times a single DEFAULT bullet; the twin volley remains two rockets. */
+    public static final float CRIMSON_ROCKET_DAMAGE_MULTIPLIER = 4f;
+    public static final float CRIMSON_ROCKET_DAMAGE = CRIMSON_ROCKET_DAMAGE_MULTIPLIER * DEFAULT_SINGLE_PROJECTILE_BASE_DAMAGE;
+    public static final float CRIMSON_ROCKET_INITIAL_SPEED = 200f;
+    public static final float CRIMSON_ROCKET_MAX_SPEED = 700f;
+    public static final float CRIMSON_ROCKET_ACCELERATION = 500f;
+    public static final float CRIMSON_ROCKET_LIFETIME = 4.5f;
+    public static final float CRIMSON_ROCKET_TURN_RATE_DEGREES = 180f;
+    public static final float CRIMSON_ROCKET_GUIDANCE_DELAY = .12f;
+    public static final float CRIMSON_MUZZLE_FLASH_DURATION = NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION;
+    public static final int MAX_CRIMSON_ROCKET_SMOKE = 96;
+    /** Normal-only combat text is simulation-owned so every entry maps to one real damage event. */
+    public static final float DAMAGE_NUMBER_LIFETIME = .75f;
+    public static final float DAMAGE_NUMBER_RISE_SPEED = 42f;
+    public static final int MAX_DAMAGE_NUMBERS = 64;
+    /** 2x pixel-art hardpoints: source-frame muzzles x=6/33, y=15, relative to its 40x48 center. */
+    static final float PLAYER_LEFT_WING_MUZZLE_X_OFFSET = -27f;
+    static final float PLAYER_RIGHT_WING_MUZZLE_X_OFFSET = 27f;
+    static final float PLAYER_WING_MUZZLE_Y_OFFSET = 18f;
+    /** CRIMSON owns distinct launcher data even while its current art shares the same geometry. */
+    static final float CRIMSON_LEFT_LAUNCHER_X_OFFSET = -27f;
+    static final float CRIMSON_RIGHT_LAUNCHER_X_OFFSET = 27f;
+    static final float CRIMSON_LAUNCHER_Y_OFFSET = 18f;
+    /** Non-boss hulls crossing this line breach the player's defense perimeter. */
+    public static final float BOTTOM_DEFENSE_LINE_Y = 80f;
     public static final float MOVE_SPEED = 430, ABILITY_INTERVAL = 18;
     public enum State { PLAYING, PAUSED, COMPLETE, LOST }
+    public enum LossReason { NONE, PLAYER_DESTROYED, DEFENSE_BREACHED }
     public final NormalLevelDefinition level;
+    public final NormalCharacter character;
     public final List<NormalEnemy> enemies = new ArrayList<>();
     public final List<NormalProjectile> projectiles = new ArrayList<>();
+    public final List<RocketSmoke> rocketSmoke = new ArrayList<>();
+    public final List<DamageNumber> damageNumbers = new ArrayList<>();
     public final List<Heart> hearts = new ArrayList<>();
     public final List<Effect> effects = new ArrayList<>();
     public State state = State.PLAYING;
+    public LossReason lossReason = LossReason.NONE;
     public float x = WIDTH / 2, y = 145, elapsed, invulnerable, abilityCooldown;
-    public int hp = 5, kills, escaped, spawned;
+    public int hp = 5, kills, escaped, spawned, crimsonRocketVolleys;
     public final int maxHp = 5;
     private int waveIndex = -1, nextSpawn, ringsLeft;
-    private float waveTime, waveDelay = 2.2f, fireCooldown, ringTimer, castX, castY;
-    private boolean abilityHeld, bossSpawned;
+    private float waveTime, waveDelay = 2.2f, fireCooldown, normalWeaponFireVisual, crimsonMuzzleFlashTimer, ringTimer, castX, castY;
+    private boolean abilityHeld, bossSpawned, bossWarningPending;
 
-    public NormalLevelController(NormalLevelDefinition level) { this.level = level; }
+    public NormalLevelController(NormalLevelDefinition level) { this(level, NormalCharacter.DEFAULT); }
+    public NormalLevelController(NormalLevelDefinition level, NormalCharacter character) {
+        this.level = level; this.character = character == null ? NormalCharacter.DEFAULT : character;
+    }
 
     /** No aim coordinates exist in this API. The normal weapon is always automatic and forward. */
     public void update(float dt, float moveX, float moveY, boolean ability) {
@@ -48,11 +86,16 @@ public final class NormalLevelController {
         y = clamp(y + my * MOVE_SPEED * dt, PLAYER_SIZE / 2, HEIGHT - PLAYER_SIZE / 2);
         invulnerable = Math.max(0, invulnerable - dt);
         abilityCooldown = Math.max(0, abilityCooldown - dt);
-        fireCooldown -= dt;
-        if (fireCooldown <= 0) {
-            shot(x - 10, y + 29, 0, 920, 8, false, false);
-            shot(x + 10, y + 29, 0, 920, 8, false, false);
-            fireCooldown += .18f;
+        if (Math.abs(mx) > .0001f && character == NormalCharacter.DEFAULT) {
+            // DEFAULT banking pauses its normal weapon but freezes, rather than accrues,
+            // its remaining cadence. Releasing the key can never dump stored shots.
+            normalWeaponFireVisual = 0;
+            crimsonMuzzleFlashTimer = 0;
+            fireCooldown = Math.max(0, fireCooldown);
+        } else {
+            normalWeaponFireVisual = Math.max(0, normalWeaponFireVisual - dt);
+            crimsonMuzzleFlashTimer = Math.max(0, crimsonMuzzleFlashTimer - dt);
+            updateNormalWeapon(dt);
         }
         updateAbility(dt);
         updateWaves(dt);
@@ -61,6 +104,8 @@ public final class NormalLevelController {
             if (enemy.canShoot() && enemy.fireCooldown <= 0) fireEnemy(enemy);
         }
         updateProjectiles(dt);
+        updateRocketSmoke(dt);
+        updateDamageNumbers(dt);
         removeEnemies();
         // Boss death resolves immediately. Combat cannot damage the player after LEVEL COMPLETE.
         if (state != State.PLAYING) return;
@@ -74,8 +119,42 @@ public final class NormalLevelController {
         }
     }
 
+    /** True only during an actual character weapon launch; no gameplay uses this presentation signal. */
+    public boolean isNormalWeaponFiring() { return normalWeaponFireVisual > 0 || crimsonMuzzleFlashTimer > 0; }
+    /** Presentation-only timer: armed exclusively by a real, successful CRIMSON rocket volley. */
+    public boolean isCrimsonMuzzleFlashActive() { return crimsonMuzzleFlashTimer > 0; }
+    /** Preserved for presentation callers that name the event rather than its overlay. */
+    public boolean isCrimsonRocketVolleyLaunching() { return isCrimsonMuzzleFlashActive(); }
+
+    private void updateNormalWeapon(float dt) {
+        if (character == NormalCharacter.CRIMSON) {
+            NormalEnemy target = findRocketTarget(x, y);
+            if (target == null) { fireCooldown = Math.max(0, fireCooldown); return; }
+            fireCooldown -= dt;
+            if (fireCooldown <= 0) {
+                projectiles.add(NormalProjectile.crimsonRocket(x + CRIMSON_LEFT_LAUNCHER_X_OFFSET,
+                    y + CRIMSON_LAUNCHER_Y_OFFSET, target));
+                projectiles.add(NormalProjectile.crimsonRocket(x + CRIMSON_RIGHT_LAUNCHER_X_OFFSET,
+                    y + CRIMSON_LAUNCHER_Y_OFFSET, target));
+                crimsonRocketVolleys++;
+                crimsonMuzzleFlashTimer = CRIMSON_MUZZLE_FLASH_DURATION;
+                fireCooldown += CRIMSON_ROCKET_FIRE_INTERVAL;
+            }
+            return;
+        }
+        fireCooldown -= dt;
+        if (fireCooldown <= 0) {
+            shot(x + PLAYER_LEFT_WING_MUZZLE_X_OFFSET, y + PLAYER_WING_MUZZLE_Y_OFFSET,
+                0, DEFAULT_PROJECTILE_SPEED, DEFAULT_SINGLE_PROJECTILE_BASE_DAMAGE, false, false);
+            shot(x + PLAYER_RIGHT_WING_MUZZLE_X_OFFSET, y + PLAYER_WING_MUZZLE_Y_OFFSET,
+                0, DEFAULT_PROJECTILE_SPEED, DEFAULT_SINGLE_PROJECTILE_BASE_DAMAGE, false, false);
+            normalWeaponFireVisual = DEFAULT_NORMAL_FIRE_INTERVAL;
+            fireCooldown += DEFAULT_NORMAL_FIRE_INTERVAL;
+        }
+    }
+
     private void updateWaves(float dt) {
-        if (bossSpawned) return;
+        if (bossSpawned || bossWarningPending) return;
         if (waveIndex >= 0 && nextSpawn < level.waves.get(waveIndex).spawns.size()) {
             waveTime += dt;
             List<NormalWave.Spawn> entries = level.waves.get(waveIndex).spawns;
@@ -89,8 +168,9 @@ public final class NormalLevelController {
         projectiles.removeIf(p -> p.hostile);
         waveDelay = 1.8f;
         if (waveIndex + 1 == level.waves.size()) {
-            bossSpawned = true;
-            spawn(new NormalWave.Spawn(0, WIDTH / 2, 0, NormalEnemy.Kind.BOSS, NormalEnemy.Path.HOLD));
+            // The presentation layer starts the global warning before the Boss exists,
+            // so it cannot move or attack behind the overlay.
+            bossWarningPending = true;
         } else {
             waveIndex++; nextSpawn = 0; waveTime = 0;
             List<NormalWave.Spawn> entries = level.waves.get(waveIndex).spawns;
@@ -150,16 +230,91 @@ public final class NormalLevelController {
         projectiles.add(new NormalProjectile(px, py, vx, vy, damage, hostile, ability));
     }
 
+    private NormalEnemy findRocketTarget(float fromX, float fromY) {
+        NormalEnemy best = null;
+        float bestDistanceSquared = Float.MAX_VALUE;
+        for (NormalEnemy enemy : enemies) {
+            if (!validRocketTarget(enemy, fromY)) continue;
+            float dx = enemy.x - fromX, dy = enemy.y - fromY;
+            float distanceSquared = dx * dx + dy * dy;
+            if (distanceSquared < bestDistanceSquared) { best = enemy; bestDistanceSquared = distanceSquared; }
+        }
+        return best;
+    }
+
+    private boolean validRocketTarget(NormalEnemy enemy, float fromY) {
+        return enemy != null && enemy.hp > 0 && !enemy.escaped()
+            && enemy.y + enemy.radius > 0 && enemy.y - enemy.radius < HEIGHT
+            && enemy.y >= fromY - enemy.radius;
+    }
+
+    private void homeRocket(NormalProjectile rocket, float dt) {
+        if (!validRocketTarget(rocket.target, rocket.y)) rocket.target = findRocketTarget(rocket.x, rocket.y);
+        if (rocket.target != null && rocket.flightAge >= CRIMSON_ROCKET_GUIDANCE_DELAY) {
+            float wantedAngle = (float)Math.atan2(rocket.target.y - rocket.y, rocket.target.x - rocket.x);
+            float difference = wrapAngle(wantedAngle - rocket.headingRadians);
+            float maxTurn = (float)Math.toRadians(CRIMSON_ROCKET_TURN_RATE_DEGREES) * dt;
+            rocket.headingRadians = wrapAngle(rocket.headingRadians + clamp(difference, -maxTurn, maxTurn));
+        }
+        rocket.speed = Math.min(CRIMSON_ROCKET_MAX_SPEED, rocket.speed + CRIMSON_ROCKET_ACCELERATION * dt);
+        rocket.vx = (float)Math.cos(rocket.headingRadians) * rocket.speed;
+        rocket.vy = (float)Math.sin(rocket.headingRadians) * rocket.speed;
+    }
+
+    private static float wrapAngle(float radians) {
+        while (radians > Math.PI) radians -= (float)Math.PI * 2f;
+        while (radians < -Math.PI) radians += (float)Math.PI * 2f;
+        return radians;
+    }
+
+    private void emitRocketSmoke(NormalProjectile rocket, float dt) {
+        rocket.smokeTimer -= dt;
+        while (rocket.smokeTimer <= 0) {
+            if (rocketSmoke.size() >= MAX_CRIMSON_ROCKET_SMOKE) rocketSmoke.remove(0);
+            rocketSmoke.add(new RocketSmoke(rocket.x, rocket.y));
+            rocket.smokeTimer += .06f;
+        }
+    }
+
+    private void updateRocketSmoke(float dt) {
+        for (Iterator<RocketSmoke> it = rocketSmoke.iterator(); it.hasNext();) {
+            RocketSmoke smoke = it.next(); smoke.age += dt;
+            if (smoke.age >= RocketSmoke.LIFETIME) it.remove();
+        }
+    }
+
+    private void updateDamageNumbers(float dt) {
+        for (Iterator<DamageNumber> it = damageNumbers.iterator(); it.hasNext();) {
+            DamageNumber number = it.next();
+            number.age += dt;
+            number.y += DAMAGE_NUMBER_RISE_SPEED * dt;
+            if (number.age >= DAMAGE_NUMBER_LIFETIME) it.remove();
+        }
+    }
+
+    private void damageEnemy(NormalEnemy enemy, float requestedDamage) {
+        float actualDamage = Math.min(Math.max(0, requestedDamage), Math.max(0, enemy.hp));
+        if (actualDamage <= 0) return;
+        enemy.hp -= actualDamage;
+        enemy.hitFlash = .09f;
+        if (damageNumbers.size() >= MAX_DAMAGE_NUMBERS) damageNumbers.remove(0);
+        // Cycle a tiny lateral offset so simultaneous impact labels remain legible.
+        float offsetX = ((damageNumbers.size() % 3) - 1) * 10f;
+        damageNumbers.add(new DamageNumber(enemy.x + offsetX, enemy.y + enemy.radius + 8f, actualDamage));
+    }
+
     private void updateProjectiles(float dt) {
         for (Iterator<NormalProjectile> it = projectiles.iterator(); it.hasNext();) {
-            NormalProjectile p = it.next(); p.update(dt);
+            NormalProjectile p = it.next();
+            if (p.crimsonRocket()) { homeRocket(p, dt); emitRocketSmoke(p, dt); }
+            p.update(dt);
             if (p.hostile) {
                 if (overlap(p.x, p.y, p.radius, x, y, PLAYER_RADIUS)) { hurtPlayer(); p.life = 0; }
             } else {
                 for (NormalEnemy enemy : enemies) {
                     if (enemy.hp <= 0 || enemy.y - enemy.radius > HEIGHT) continue;
                     if (overlap(p.x, p.y, p.radius, enemy.x, enemy.y, enemy.radius)) {
-                        enemy.hp -= p.damage; enemy.hitFlash = .09f; p.life = 0; break;
+                        damageEnemy(enemy, p.damage); p.life = 0; break;
                     }
                 }
             }
@@ -176,16 +331,22 @@ public final class NormalLevelController {
                 if (enemy.kind == NormalEnemy.Kind.TANK) hearts.add(new Heart(enemy.x, enemy.y));
                 if (enemy.kind == NormalEnemy.Kind.BOSS) bossDefeated = true;
                 it.remove();
+            } else if (enemy.breachedDefenseLine()) {
+                lose(LossReason.DEFENSE_BREACHED);
+                projectiles.clear();
+                rocketSmoke.clear();
+                return; // Must win over off-screen cleanup: a breach is never a successful escape.
             } else if (enemy.escaped()) { escaped++; it.remove(); }
         }
-        if (bossDefeated) { state = State.COMPLETE; projectiles.clear(); }
+        if (bossDefeated) { state = State.COMPLETE; projectiles.clear(); rocketSmoke.clear(); }
     }
 
     private void hurtPlayer() {
         if (invulnerable > 0 || state != State.PLAYING) return;
         hp--; invulnerable = 1.2f;
-        if (hp <= 0) state = State.LOST;
+        if (hp <= 0) lose(LossReason.PLAYER_DESTROYED);
     }
+    private void lose(LossReason reason) { state = State.LOST; lossReason = reason; }
     private void updateHearts(float dt) {
         for (Iterator<Heart> it = hearts.iterator(); it.hasNext();) {
             Heart heart = it.next(); heart.y -= 65 * dt; heart.age += dt;
@@ -203,6 +364,14 @@ public final class NormalLevelController {
     }
     public int waveNumber() { return waveIndex + 1; }
     public boolean isBossEncounter() { return bossSpawned; }
+    public boolean isBossWarningPending() { return bossWarningPending; }
+    /** Starts the Boss only after the shared warning overlay has completed. */
+    public void beginBossEncounter() {
+        if (!bossWarningPending || bossSpawned || state != State.PLAYING) return;
+        bossWarningPending = false;
+        bossSpawned = true;
+        spawn(new NormalWave.Spawn(0, WIDTH / 2, 0, NormalEnemy.Kind.BOSS, NormalEnemy.Path.HOLD));
+    }
     public NormalEnemy boss() { for (NormalEnemy e : enemies) if (e.kind == NormalEnemy.Kind.BOSS) return e; return null; }
     public String encounterName() { return bossSpawned ? level.bossName : waveIndex < 0 ? "GET READY" : level.waves.get(waveIndex).name; }
     public String nextEncounter() { return waveIndex + 1 < level.waves.size() ? "WAVE " + (waveIndex + 2) : "BOSS INCOMING"; }
@@ -220,5 +389,20 @@ public final class NormalLevelController {
         public final float x, y, radius;
         public float age;
         Effect(float x, float y, float radius) { this.x = x; this.y = y; this.radius = radius; }
+    }
+    /** Presentation-only dark pixel exhaust; it never collides or participates in damage. */
+    public static final class RocketSmoke {
+        static final float LIFETIME = .32f;
+        public final float x, y;
+        public float age;
+        RocketSmoke(float x, float y) { this.x = x; this.y = y; }
+    }
+    /** Presentation data for one actual enemy-damage event; it has no collision or gameplay effect. */
+    public static final class DamageNumber {
+        public final float damage;
+        public final float x;
+        public float y, age;
+        DamageNumber(float x, float y, float damage) { this.x = x; this.y = y; this.damage = damage; }
+        public float alpha() { return clamp(1f - age / DAMAGE_NUMBER_LIFETIME, 0, 1); }
     }
 }

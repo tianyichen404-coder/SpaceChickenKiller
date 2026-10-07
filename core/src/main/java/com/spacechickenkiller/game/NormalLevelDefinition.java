@@ -22,23 +22,42 @@ public final class NormalLevelDefinition {
         return new NormalLevelDefinition("LEVEL 1  /  FIRST CONTACT", "art/v0.3.0/expedition-nebula.jpg",
             "IRON BEAK", 1100,
             new NormalWave("SCOUT PATROL",
-                s(0, 520, 0, SCOUT, STRAIGHT), s(.35f, 800, 0, SCOUT, STRAIGHT), s(.7f, 1080, 0, SCOUT, STRAIGHT)),
+                assault(0, 520, 0, SCOUT, 690), assault(.35f, 800, 0, SCOUT, 720), assault(.7f, 1080, 0, SCOUT, 690)),
             new NormalWave("V FORMATION",
-                s(0, 800, 0, SCOUT, STRAIGHT), s(0, 630, 85, SCOUT, STRAIGHT), s(0, 970, 85, SCOUT, STRAIGHT),
-                s(0, 460, 170, SCOUT, STRAIGHT), s(0, 1140, 170, SCOUT, STRAIGHT)),
+                assault(0, 800, 0, SCOUT, 690), assault(0, 630, 85, SCOUT, 735), assault(0, 970, 85, SCOUT, 735),
+                assault(0, 460, 170, SCOUT, 780), assault(0, 1140, 170, SCOUT, 780)),
             new NormalWave("CROSSFIRE",
-                s(0, 460, 0, GUNNER, HOLD), s(0, 1140, 0, GUNNER, HOLD),
-                s(1.5f, 300, 0, SCOUT, DIAGONAL_RIGHT), s(1.5f, 1300, 0, SCOUT, DIAGONAL_LEFT), s(2.4f, 800, 0, SCOUT, SWEEP)),
+                assault(0, 460, 0, GUNNER, 460, 680, 145, 7.5f, 60, 55, .70f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(0, 1140, 0, GUNNER, 1140, 680, 145, 7.5f, 60, 55, .70f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(1.5f, 300, 0, SCOUT, 430, 630, 150, 5.5f, 75, 90, .90f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(1.5f, 1300, 0, SCOUT, 1170, 630, 150, 5.5f, 75, 90, .90f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(2.4f, 800, 0, SCOUT, 800, 595, 150, 5.5f, 75, 145, 1.20f, NormalEnemy.AssaultMotion.SWEEP)),
             new NormalWave("ARMORED ESCORT",
-                s(0, 800, 0, TANK, HOLD), s(.4f, 560, 0, SCOUT, STRAIGHT), s(.4f, 1040, 0, SCOUT, STRAIGHT),
-                s(2.5f, 380, 0, SCOUT, DIAGONAL_RIGHT), s(2.5f, 1220, 0, SCOUT, DIAGONAL_LEFT)),
+                assault(0, 800, 0, TANK, 800, 710, 125, 9.5f, 50, 70, .55f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(.4f, 560, 0, SCOUT, 560, 645, 150, 6, 75, 55, .80f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(.4f, 1040, 0, SCOUT, 1040, 645, 150, 6, 75, 55, .80f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(2.5f, 380, 85, SCOUT, 410, 585, 150, 6, 75, 80, .85f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(2.5f, 1220, 85, SCOUT, 1190, 585, 150, 6, 75, 80, .85f, NormalEnemy.AssaultMotion.STRAFE)),
             new NormalWave("LAST DEFENSE",
-                s(0, 800, 0, TANK, HOLD), s(.5f, 430, 0, GUNNER, HOLD), s(.5f, 1170, 0, GUNNER, HOLD),
-                s(1.4f, 280, 0, SCOUT, SWEEP), s(1.4f, 1320, 0, SCOUT, SWEEP),
-                s(3.1f, 540, 0, SCOUT, DIAGONAL_RIGHT), s(3.1f, 1060, 0, SCOUT, DIAGONAL_LEFT)));
+                assault(0, 800, 0, TANK, 800, 730, 125, 9, 50, 70, .55f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(.5f, 430, 0, GUNNER, 430, 680, 145, 7.5f, 60, 55, .70f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(.5f, 1170, 0, GUNNER, 1170, 680, 145, 7.5f, 60, 55, .70f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(1.4f, 280, 0, SCOUT, 310, 620, 150, 5.5f, 75, 105, 1.15f, NormalEnemy.AssaultMotion.SWEEP),
+                assault(1.4f, 540, 0, SCOUT, 570, 575, 150, 5.5f, 75, 80, .90f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(1.4f, 1060, 0, SCOUT, 1030, 575, 150, 5.5f, 75, 80, .90f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(1.4f, 1320, 0, SCOUT, 1290, 620, 150, 5.5f, 75, 105, 1.15f, NormalEnemy.AssaultMotion.SWEEP)));
     }
 
     private static NormalWave.Spawn s(float t, float x, float offset, NormalEnemy.Kind kind, NormalEnemy.Path path) {
         return new NormalWave.Spawn(t, x, offset, kind, path);
+    }
+    private static NormalWave.Spawn assault(float t, float x, float offset, NormalEnemy.Kind kind, float combatY) {
+        return new NormalWave.Spawn(t, x, offset, kind, ASSAULT, combatY);
+    }
+    private static NormalWave.Spawn assault(float t, float x, float offset, NormalEnemy.Kind kind, float combatX, float combatY,
+                                            float entrySpeed, float holdDuration, float advanceSpeed,
+                                            float horizontalAmplitude, float horizontalFrequency, NormalEnemy.AssaultMotion motion) {
+        return new NormalWave.Spawn(t, x, offset, kind, ASSAULT, combatX, combatY, entrySpeed, holdDuration, advanceSpeed,
+            horizontalAmplitude, horizontalFrequency, motion);
     }
 }

@@ -30,6 +30,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
     private final FitViewport hud = new FitViewport(W, H);
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final SpriteBatch batch = new SpriteBatch();
+    private final BossWarningOverlay bossWarning = new BossWarningOverlay();
     private final RogueArt art = new RogueArt();
     /** Shared visual only; RogueRun keeps all pickup collision, heal and drop rules. */
     private final Texture heartPickupTexture = sharedHeartPickupTexture();
@@ -96,6 +97,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
     @Override public void show() { Gdx.input.setInputProcessor(input); }
     @Override public void render(float delta) {
         if (navigationQueued) return;
+        // The warning only keeps the Boss inactive; the player and current encounter continue to update.
         if (run.state == RogueRun.State.PLAYING) {
             accumulator += Math.min(delta, .1f);
             float mx = (held(GameSettings.KeyBinding.MOVE_RIGHT) ? 1 : 0) - (held(GameSettings.KeyBinding.MOVE_LEFT) ? 1 : 0);
@@ -105,7 +107,12 @@ public final class RogueBattleScreen extends ScreenAdapter {
                     camera.position.x, camera.position.y, camera.viewportWidth, camera.viewportHeight, camera.zoom);
                 accumulator -= STEP;
             }
+            if (run.isBossWarningPending()) bossWarning.start();
         } else accumulator = 0;
+        if (bossWarning.isActive() && bossWarning.update(delta)) {
+            run.beginBossEncounter();
+            accumulator = 0;
+        }
         float follow = settings.isCameraLockEnabled() ? 1 : 1 - (float)Math.exp(-8 * Math.min(delta, .1f));
         camera.position.x += (run.x - camera.position.x) * follow;
         camera.position.y += (run.y - camera.position.y) * follow;
@@ -119,6 +126,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
         ScreenUtils.clear(.012f, .019f, .048f, 1);
         world.apply(); drawWorld();
         hud.apply(); drawHud();
+        bossWarning.draw(shapes, batch, (OrthographicCamera)hud.getCamera());
     }
     private void drawWorld() {
         batch.setProjectionMatrix(camera.combined);
@@ -373,5 +381,5 @@ public final class RogueBattleScreen extends ScreenAdapter {
     @Override public void resize(int w, int h) { world.update(w, h, false); hud.update(w, h, true); }
     @Override public void pause() { run.pause(); accumulator = 0; }
     @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { art.dispose(); heartPickupTexture.dispose(); shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
+    @Override public void dispose() { bossWarning.dispose(); art.dispose(); heartPickupTexture.dispose(); shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
 }

@@ -42,6 +42,8 @@ public class TutorialBattleScreen implements Screen {
     private static final float PLAYER_RADIUS = 28f;
     private static final float PLAYER_SPEED = 520f;
     private static final float FIRE_INTERVAL = .15f;
+    /** Presentation only; the tutorial's scripted weapon gate remains authoritative. */
+    private static final float DEFAULT_WEAPON_VISUAL_DURATION = .15f;
     private static final float BULLET_SPEED = 1200f;
     private static final float BULLET_LIFETIME = 3f;
     private static final float ABILITY_COOLDOWN = 30f;
@@ -65,9 +67,9 @@ public class TutorialBattleScreen implements Screen {
     private final OrthographicCamera worldCamera = new OrthographicCamera();
     private final FitViewport worldViewport = new FitViewport(WIDTH, HEIGHT, worldCamera);
     private final ShapeRenderer shapes = new ShapeRenderer();
-    /** Shared v0.3.0 expedition art, also used by Training without copying assets. */
+    /** Training resolves the current shared DEFAULT visuals locally; roster selection is intentionally ignored. */
     private final SpriteBatch shipBatch = new SpriteBatch();
-    private final RogueArt trainingArt = new RogueArt();
+    private final TrainingVisualArt trainingArt = new TrainingVisualArt();
     private final Stage hudStage = new Stage(new FitViewport(WIDTH, HEIGHT));
     private final Stage pauseStage = new Stage(new FitViewport(WIDTH, HEIGHT));
     private final Vector2 playerPosition = new Vector2();
@@ -110,7 +112,7 @@ public class TutorialBattleScreen implements Screen {
     private SettingsContent pauseSettingsContent;
     private final Texture pixel;
     private float facingDegrees;
-    private float fireCooldown;
+    private float fireCooldown, visualElapsed, normalWeaponVisualTimer, lastHorizontalMovement, destroyAnimationTime;
     private float abilityCooldown;
     private float invulnerabilityTimer;
     private float blinkElapsed;
@@ -131,6 +133,7 @@ public class TutorialBattleScreen implements Screen {
     private int settingsHandledKey = -1;
 
     public TutorialBattleScreen(Main game) { this(game, .7f); }
+    static NormalCharacter trainingCharacter() { return TrainingVisualArt.TRAINING_CHARACTER; }
     /** A quick fade-in is used only for an in-place level restart. */
     public TutorialBattleScreen(Main game, float fadeInDuration) {
         this.game = game;
@@ -450,6 +453,9 @@ public class TutorialBattleScreen implements Screen {
         ));
     }
     private void update(float delta) {
+        visualElapsed += delta;
+        if (tutorial.getState() == TutorialController.State.FAILED) destroyAnimationTime += delta;
+        else destroyAnimationTime = 0f;
         tutorial.update(delta);
         if (tutorial.isTrainingComplete()) {
             beginTrainingCompletion();
@@ -479,6 +485,7 @@ public class TutorialBattleScreen implements Screen {
         if (invulnerabilityTimer > 0f) invulnerabilityTimer = Math.max(0f, invulnerabilityTimer - delta);
         if (canAcceptGameplayInput()) {
             if (tutorial.canMove()) updateMovement(delta);
+            else lastHorizontalMovement = 0f;
             updateFiringAndAbility();
         }
         if (updateHeartPickup(delta)) return;
@@ -508,6 +515,7 @@ public class TutorialBattleScreen implements Screen {
         if (Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_DOWN))) movement.y -= 1f;
         if (Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_LEFT))) movement.x -= 1f;
         if (Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_RIGHT))) movement.x += 1f;
+        lastHorizontalMovement = movement.x;
         if (!movement.isZero()) {
             boolean movedUp = movement.y > 0f;
             boolean movedDown = movement.y < 0f;
@@ -525,6 +533,7 @@ public class TutorialBattleScreen implements Screen {
     }
     private void updateCooldowns(float delta) {
         fireCooldown = Math.max(0f, fireCooldown - delta);
+        normalWeaponVisualTimer = Math.max(0f, normalWeaponVisualTimer - delta);
         if (abilityCooldown > 0f) abilityCooldown = Math.max(0f, abilityCooldown - delta);
     }
     private void updateFiringAndAbility() {
@@ -623,6 +632,7 @@ public class TutorialBattleScreen implements Screen {
         bullet.position.set(playerPosition).mulAdd(direction, PLAYER_RADIUS + 12f);
         bullet.velocity.set(direction).scl(BULLET_SPEED);
         bullets.add(bullet);
+        normalWeaponVisualTimer = DEFAULT_WEAPON_VISUAL_DURATION;
     }
     private void updateBullets(float delta) {
         for (int i = bullets.size - 1; i >= 0; i--) {
@@ -822,9 +832,12 @@ public class TutorialBattleScreen implements Screen {
         worldViewport.apply();
         Gdx.gl.glEnable(GL20.GL_BLEND);
         Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shipBatch.setProjectionMatrix(worldCamera.combined);
+        shipBatch.begin();
+        trainingArt.background(shipBatch, worldCamera, visualElapsed);
+        shipBatch.end();
         shapes.setProjectionMatrix(worldCamera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        drawBattleBackground();
         shapes.setColor(.015f, .11f, .24f, .30f);
         shapes.circle(0f, 0f, MAP_RADIUS, 128);
         shapes.setColor(.12f, .82f, 1f, .09f);
@@ -849,19 +862,12 @@ public class TutorialBattleScreen implements Screen {
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
-    private void drawBattleBackground() {
-        for (int i = 0; i < 96; i++) {
-            float x = (i * 457 % 5400) - 2700f;
-            float y = (i * 719 % 5400) - 2700f;
-            float size = 2f + (i % 3);
-            shapes.setColor(.28f, .58f, 1f, .18f + (i % 4) * .05f);
-            shapes.rect(x, y, size, size);
-        }
-    }
     private void drawPlayer() {
-        // Classic invulnerability blink: entirely omit the ship on alternate intervals.
-        if (isPlayerBlinking() && ((int)(blinkElapsed / PLAYER_BLINK_INTERVAL) % 2 == 1)) return;
-        trainingArt.drawTutorialPlayer(shipBatch, playerPosition.x, playerPosition.y, facingDegrees);
+        // Global Damage Flash controls the optional blink; the shared hit animation still carries the feedback.
+        boolean damaged = settings.isDamageFlashEnabled() && isPlayerBlinking();
+        if (damaged && ((int)(blinkElapsed / PLAYER_BLINK_INTERVAL) % 2 == 1)) return;
+        trainingArt.drawDefaultPlayer(shipBatch, playerPosition.x, playerPosition.y, visualElapsed, lastHorizontalMovement,
+            normalWeaponVisualTimer > 0f, damaged, tutorial.getState() == TutorialController.State.FAILED, destroyAnimationTime);
     }
     private void drawTrainingTarget() {
         if (staticWeaponsTrainingTarget == null) return;
@@ -878,8 +884,8 @@ public class TutorialBattleScreen implements Screen {
                 (barWidth - 2f) * staticWeaponsTrainingTarget.getHealth() / staticWeaponsTrainingTarget.getMaxHealth(), 5f);
     }
     private void drawBullets() {
-        shapes.setColor(.28f, .94f, 1f, 1f);
-        for (Bullet bullet : bullets) shapes.circle(bullet.position.x, bullet.position.y, 6f, 10);
+        for (Bullet bullet : bullets)
+            GameplayProjectileArt.drawDefaultPlayerProjectile(shapes, bullet.position.x, bullet.position.y);
     }
     private void drawEnemies() {
         for (TutorialEnemy enemy : enemies) {
@@ -899,8 +905,8 @@ public class TutorialBattleScreen implements Screen {
         shipBatch.setColor(Color.WHITE);
     }
     private void drawEnemyProjectiles() {
-        shapes.setColor(1f, .25f, .08f, 1f);
-        for (EnemyProjectile projectile : enemyProjectiles) shapes.circle(projectile.position.x, projectile.position.y, projectile.radius, 10);
+        for (EnemyProjectile projectile : enemyProjectiles)
+            GameplayProjectileArt.drawEnemyProjectile(shapes, projectile.position.x, projectile.position.y, projectile.radius);
     }
     private boolean isPlayerBlinking() { return invulnerabilityTimer > 0f || tutorial.isInvulnerabilityExplanation(); }
     private void updateHud() {

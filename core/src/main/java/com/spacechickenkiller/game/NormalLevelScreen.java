@@ -6,6 +6,7 @@ import com.badlogic.gdx.InputAdapter;
 import com.badlogic.gdx.ScreenAdapter;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.GL20;
+import com.badlogic.gdx.graphics.OrthographicCamera;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
@@ -26,10 +27,15 @@ public final class NormalLevelScreen extends ScreenAdapter {
     private final NormalLevelArt art;
     private final SpriteBatch batch = new SpriteBatch();
     private final ShapeRenderer shapes = new ShapeRenderer();
+    private final BossWarningOverlay bossWarning = new BossWarningOverlay();
     private final BitmapFont titleFont = font(42), bodyFont = font(23), smallFont = font(18);
+    private final Color damageNumberColor = new Color();
     private final Set<Integer> heldKeys = new HashSet<>();
     private final Vector2 pointer = new Vector2();
     private boolean navigating;
+    private NormalLevelController.State previousState = NormalLevelController.State.PLAYING;
+    private float hitAnimationTime, destroyAnimationTime;
+    private boolean wasInvulnerable;
     private final InputAdapter input = new InputAdapter() {
         @Override public boolean keyDown(int key) {
             if (key == Input.Keys.ESCAPE || key == settings.getKeyBinding(GameSettings.KeyBinding.PAUSE)) {
@@ -50,6 +56,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
                 if (inside(560, 355, 480, 58)) { restart(); return true; }
                 if (inside(560, 279, 480, 58)) { returnToLevels(); return true; }
             } else {
+                if (playerDestroying() && destroyAnimationTime < art.destroyDuration()) return true;
                 if (inside(560, 377, 480, 58)) { returnToLevels(); return true; }
                 if (inside(560, 301, 480, 58)) { restart(); return true; }
             }
@@ -60,7 +67,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
     public NormalLevelScreen(Main game) { this(game, NormalLevelDefinition.level1()); }
     public NormalLevelScreen(Main game, NormalLevelDefinition level) {
         this.game = game; settings = game.getSettings();
-        controller = new NormalLevelController(level); art = new NormalLevelArt(level);
+        controller = new NormalLevelController(level, game.getSelectedNormalCharacter()); art = new NormalLevelArt(level, game.getSelectedNormalCharacter());
     }
     @Override public void show() { Gdx.input.setInputProcessor(input); }
     @Override public void hide() { heldKeys.clear(); if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
@@ -70,8 +77,24 @@ public final class NormalLevelScreen extends ScreenAdapter {
         if (controller.state == NormalLevelController.State.PLAYING) controller.togglePause();
     }
     @Override public void render(float delta) {
-        controller.update(delta, axis(GameSettings.KeyBinding.MOVE_RIGHT, GameSettings.KeyBinding.MOVE_LEFT),
-            axis(GameSettings.KeyBinding.MOVE_UP, GameSettings.KeyBinding.MOVE_DOWN), down(GameSettings.KeyBinding.ABILITY));
+        float horizontalMovement = axis(GameSettings.KeyBinding.MOVE_RIGHT, GameSettings.KeyBinding.MOVE_LEFT);
+        // The warning is presentation-only: the player remains responsive while the Boss is not yet spawned.
+        controller.update(delta, horizontalMovement, axis(GameSettings.KeyBinding.MOVE_UP, GameSettings.KeyBinding.MOVE_DOWN),
+            down(GameSettings.KeyBinding.ABILITY));
+        if (controller.isBossWarningPending() && !bossWarning.isActive()) {
+            bossWarning.start();
+        }
+        if (bossWarning.isActive() && bossWarning.update(delta)) controller.beginBossEncounter();
+        if (playerDestroying()) {
+            if (previousState == NormalLevelController.State.LOST) destroyAnimationTime += delta;
+            else destroyAnimationTime = 0;
+        } else destroyAnimationTime = 0;
+        if (controller.invulnerable > 0) {
+            if (!wasInvulnerable) hitAnimationTime = 0;
+            else hitAnimationTime += delta;
+        } else hitAnimationTime = 0;
+        wasInvulnerable = controller.invulnerable > 0;
+        previousState = controller.state;
         ScreenUtils.clear(.003f, .009f, .023f, 1);
         viewport.apply(); // Camera stays at (800, 450), including during movement and abilities.
         batch.setProjectionMatrix(viewport.getCamera().combined);
@@ -81,13 +104,22 @@ public final class NormalLevelScreen extends ScreenAdapter {
         batch.begin();
         for (NormalLevelController.Heart heart : controller.hearts) art.heart(batch, heart);
         for (NormalEnemy enemy : controller.enemies) art.enemy(batch, enemy, settings.isDamageFlashEnabled());
-        if (controller.state != NormalLevelController.State.LOST) art.player(batch, controller, settings.isDamageFlashEnabled());
+        for (NormalProjectile projectile : controller.projectiles) art.crimsonRocket(batch, projectile);
+        if (!playerDestroying() || destroyAnimationTime < art.destroyDuration())
+            art.player(batch, controller, horizontalMovement, hitAnimationTime, destroyAnimationTime);
         batch.end();
+        drawEnemyHealthAndDamageNumbers();
         drawHud();
-        if (controller.state != NormalLevelController.State.PLAYING) drawOverlay();
+        bossWarning.draw(shapes, batch, (OrthographicCamera)viewport.getCamera());
+        if (controller.state != NormalLevelController.State.PLAYING &&
+            (!playerDestroying() || destroyAnimationTime >= art.destroyDuration())) drawOverlay();
     }
     private float axis(GameSettings.KeyBinding positive, GameSettings.KeyBinding negative) { return (down(positive) ? 1 : 0) - (down(negative) ? 1 : 0); }
     private boolean down(GameSettings.KeyBinding binding) { return heldKeys.contains(settings.getKeyBinding(binding)); }
+    private boolean playerDestroying() {
+        return controller.state == NormalLevelController.State.LOST
+            && controller.lossReason == NormalLevelController.LossReason.PLAYER_DESTROYED;
+    }
     private boolean inside(float x, float y, float w, float h) { return pointer.x >= x && pointer.x <= x + w && pointer.y >= y && pointer.y <= y + h; }
 
     private void drawCombatShapes() {
@@ -100,16 +132,20 @@ public final class NormalLevelScreen extends ScreenAdapter {
             shapes.setColor(.4f, .7f, 1, .12f + depth * .08f);
             shapes.rect(sx, sy, depth * .7f, depth * 2);
         }
+        for (NormalLevelController.RocketSmoke smoke : controller.rocketSmoke) {
+            float fade = 1f - smoke.age / NormalLevelController.RocketSmoke.LIFETIME;
+            shapes.setColor(.025f, .035f, .055f, fade * .58f);
+            shapes.rect(smoke.x - 3, smoke.y - 3, 6, 6);
+        }
         for (NormalProjectile p : controller.projectiles) {
             if (p.hostile) {
-                shapes.setColor(1, .32f, .12f, .25f); shapes.circle(p.x, p.y, 12, 12);
-                shapes.setColor(1, .67f, .3f, 1); shapes.circle(p.x, p.y, p.radius, 12);
-                shapes.setColor(1, .95f, .72f, 1); shapes.circle(p.x, p.y, 3, 8);
+                GameplayProjectileArt.drawEnemyProjectile(shapes, p.x, p.y, p.radius);
             } else if (p.ability) {
                 shapes.setColor(.28f, .88f, 1, .8f); shapes.circle(p.x, p.y, 5, 10);
+            } else if (p.crimsonRocket()) {
+                // Texture-backed missile is rendered during the SpriteBatch pass; smoke remains above.
             } else {
-                shapes.setColor(.15f, .8f, 1, .23f); shapes.rect(p.x - 6, p.y - 15, 12, 32);
-                shapes.setColor(.55f, .98f, 1, 1); shapes.rect(p.x - 2, p.y - 12, 4, 26);
+                GameplayProjectileArt.drawDefaultPlayerProjectile(shapes, p.x, p.y);
             }
         }
         for (NormalLevelController.Effect e : controller.effects) {
@@ -121,6 +157,38 @@ public final class NormalLevelScreen extends ScreenAdapter {
             }
         }
         shapes.end();
+    }
+    /** World-space Normal-only combat UI. Boss keeps its existing dedicated HUD bar to avoid duplication. */
+    private void drawEnemyHealthAndDamageNumbers() {
+        beginShapes();
+        for (NormalEnemy enemy : controller.enemies) {
+            if (enemy.kind == NormalEnemy.Kind.BOSS || enemy.hp <= 0) continue;
+            float width = Math.max(48, enemy.radius * 2.2f);
+            float height = 6;
+            float left = enemy.x - width / 2;
+            float bottom = enemy.y + enemy.radius + 11;
+            shapes.setColor(.006f, .015f, .035f, .92f); shapes.rect(left - 1, bottom - 1, width + 2, height + 2);
+            shapes.setColor(.12f, .2f, .27f, .95f); shapes.rect(left, bottom, width, height);
+            shapes.setColor(.24f, .94f, .72f, 1); shapes.rect(left, bottom, width * enemy.healthFraction(), height);
+        }
+        shapes.end();
+        batch.begin();
+        for (NormalEnemy enemy : controller.enemies) {
+            if (enemy.kind == NormalEnemy.Kind.BOSS || enemy.hp <= 0) continue;
+            float width = Math.max(56, enemy.radius * 2.7f);
+            text(smallFont, enemy.displayedHealth() + " / " + Math.round(enemy.maxHp), enemy.x - width / 2,
+                enemy.y + enemy.radius + 28, width, Align.center, Color.LIGHT_GRAY);
+        }
+        if (settings.isDamageNumbersEnabled()) {
+            for (NormalLevelController.DamageNumber number : controller.damageNumbers) {
+                String value = "-" + (Math.abs(number.damage - Math.round(number.damage)) < .001f
+                    ? Integer.toString(Math.round(number.damage)) : String.format(java.util.Locale.ROOT, "%.1f", number.damage));
+                damageNumberColor.set(1f, .77f, .25f, number.alpha());
+                text(bodyFont, value, number.x - 42, number.y, 84, Align.center,
+                    damageNumberColor);
+            }
+        }
+        batch.end();
     }
     private void drawHud() {
         NormalEnemy boss = controller.boss();
@@ -150,6 +218,8 @@ public final class NormalLevelScreen extends ScreenAdapter {
         } else if (controller.betweenWaves()) {
             text(titleFont, controller.nextEncounter(), 300, 534, 1000, Align.center, Color.WHITE);
             text(bodyFont, controller.waveNumber() == 0 ? "HOLD THE LINE. KEEP FLYING." : "SECTOR CLEAR  /  NEXT FORMATION APPROACHING", 250, 485, 1100, Align.center, Color.SKY);
+            if (controller.waveNumber() == 0)
+                text(smallFont, "DON'T LET ENEMIES REACH THE DEFENSE LINE.", 250, 451, 1100, Align.center, Color.CYAN);
         }
         batch.end();
     }
@@ -194,5 +264,5 @@ public final class NormalLevelScreen extends ScreenAdapter {
     }
     private void restart() { navigating = true; Gdx.app.postRunnable(() -> game.setScreen(new NormalLevelScreen(game, controller.level))); }
     private void returnToLevels() { navigating = true; Gdx.app.postRunnable(() -> game.setScreen(MenuHubScreen.atLevelSelect(game))); }
-    @Override public void dispose() { art.dispose(); batch.dispose(); shapes.dispose(); titleFont.dispose(); bodyFont.dispose(); smallFont.dispose(); }
+    @Override public void dispose() { bossWarning.dispose(); art.dispose(); batch.dispose(); shapes.dispose(); titleFont.dispose(); bodyFont.dispose(); smallFont.dispose(); }
 }

@@ -1,2 +1,4 @@
 * text=auto eol=lf
 *.bat text=auto eol=crlf
+# Preserve upstream font-license text verbatim; its legal wording includes trailing spaces.
+assets/ui/fonts/**/OFL.txt -whitespace

@@ -110,7 +110,13 @@ public final class RogueRunTest {
     }
     private static void endings() {
         RogueRun r = new RogueRun(1); r.elapsed = 300; step(r);
-        check(r.bossSpawned && r.enemies.size() == 1 && r.enemies.get(0).kind == RogueRun.Kind.BOSS, "Boss appears at five minutes");
+        check(r.bossSpawned && r.isBossWarningPending() && r.enemies.size() == 1 && r.enemies.get(0).kind == RogueRun.Kind.BOSS,
+            "Boss appearance requests the shared warning before the encounter becomes active");
+        check(r.enemies.get(0).warning > 1000, "Roguelike Boss cannot attack behind its warning overlay");
+        float warningX = r.x; r.update(.1f, 1, 0, false, false);
+        check(r.x > warningX && r.isBossWarningPending(), "Roguelike player remains responsive while the Boss warning is visible");
+        r.beginBossEncounter();
+        check(!r.isBossWarningPending() && r.enemies.get(0).warning == 0, "Warning completion releases the Roguelike Boss exactly once");
         r.enemies.get(0).hp = 0; step(r); check(r.state == RogueRun.State.WON, "Boss death wins run");
         float time = r.elapsed; step(r); check(r.elapsed == time, "Victory freezes simulation");
         r = new RogueRun(1); r.hp = 1; r.invulnerable = 0;

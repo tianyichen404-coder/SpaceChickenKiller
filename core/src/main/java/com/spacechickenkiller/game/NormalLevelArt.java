@@ -3,6 +3,7 @@ package com.spacechickenkiller.game;
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import com.badlogic.gdx.utils.Disposable;
@@ -12,12 +13,35 @@ import java.util.List;
 /** Reuses image files only. No dependency on the expedition renderer or simulation. */
 final class NormalLevelArt implements Disposable {
     private final List<Texture> textures = new ArrayList<>();
-    private TextureRegion player, background, mirroredBackground, heart, fullHeart, emptyHeart;
+    private static final int PLAYER_FRAME_WIDTH = 40, PLAYER_FRAME_HEIGHT = 48;
+    static final float PLAYER_RENDER_WIDTH = 80f, PLAYER_RENDER_HEIGHT = 96f;
+    /** Primary rocket component; detached source smoke remains code-driven. */
+    private static final float CRIMSON_ROCKET_RENDER_HEIGHT = 44f;
+    private static final float CRIMSON_ROCKET_RENDER_WIDTH = CRIMSON_ROCKET_RENDER_HEIGHT
+        * NormalCharacterArt.CRIMSON_ROCKET_SOURCE_WIDTH / NormalCharacterArt.CRIMSON_ROCKET_SOURCE_HEIGHT;
+    private TextureRegion background, mirroredBackground, heart, fullHeart, emptyHeart;
+    private TextureRegion crimsonRocket, crimsonMuzzleFlash;
+    private Animation<TextureRegion> idleAnimation, leftAnimation, rightAnimation, shootAnimation, hitAnimation, destroyAnimation;
     private final TextureRegion[] enemies = new TextureRegion[NormalEnemy.Kind.values().length];
 
-    NormalLevelArt(NormalLevelDefinition definition) {
+    NormalLevelArt(NormalLevelDefinition definition, NormalCharacter character) {
         try {
-            player = load("art/v0.3.0/player.png");
+            NormalCharacterArt playerArt = NormalCharacterArt.forCharacter(character);
+            idleAnimation = pixelAnimation(playerArt.idlePath, NormalCharacterArt.IDLE_FRAME_DURATION,
+                playerArt.idleFrameCount, Animation.PlayMode.LOOP);
+            leftAnimation = pixelAnimation(playerArt.leftPath, NormalCharacterArt.BANK_FRAME_DURATION, 4, Animation.PlayMode.LOOP);
+            rightAnimation = pixelAnimation(playerArt.rightPath, NormalCharacterArt.BANK_FRAME_DURATION, 4, Animation.PlayMode.LOOP);
+            shootAnimation = playerArt.shootPath == null ? null
+                : pixelAnimation(playerArt.shootPath, playerArt.shootFrameDuration, 4, Animation.PlayMode.LOOP);
+            hitAnimation = pixelAnimation(playerArt.hitPath, NormalCharacterArt.HIT_FRAME_DURATION, 2, Animation.PlayMode.LOOP);
+            destroyAnimation = pixelAnimation(playerArt.destroyPath, NormalCharacterArt.DESTROY_FRAME_DURATION, 8, Animation.PlayMode.NORMAL);
+            if (character == NormalCharacter.CRIMSON) {
+                Texture rocketTexture = pixelTexture(NormalCharacterArt.CRIMSON_ROCKET_PATH);
+                crimsonRocket = new TextureRegion(rocketTexture, NormalCharacterArt.CRIMSON_ROCKET_SOURCE_X,
+                    NormalCharacterArt.CRIMSON_ROCKET_SOURCE_Y, NormalCharacterArt.CRIMSON_ROCKET_SOURCE_WIDTH,
+                    NormalCharacterArt.CRIMSON_ROCKET_SOURCE_HEIGHT);
+                crimsonMuzzleFlash = pixelFrame(NormalCharacterArt.CRIMSON_MUZZLE_FLASH_PATH);
+            }
             enemies[0] = load("art/v0.3.0/chicken-scout.png");
             enemies[1] = load("art/v0.3.0/chicken-gunner.png");
             enemies[2] = load("art/v0.3.0/chicken-tank.png");
@@ -33,6 +57,27 @@ final class NormalLevelArt implements Disposable {
         texture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
         return new TextureRegion(texture);
     }
+    private Texture pixelTexture(String path) {
+        Texture texture = new Texture(Gdx.files.internal(path), false); textures.add(texture);
+        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        return texture;
+    }
+    private Animation<TextureRegion> pixelAnimation(String path, float frameDuration, int expectedFrames, Animation.PlayMode playMode) {
+        Texture texture = pixelTexture(path);
+        if (texture.getHeight() != PLAYER_FRAME_HEIGHT || texture.getWidth() != PLAYER_FRAME_WIDTH * expectedFrames)
+            throw new IllegalArgumentException("Unexpected player sheet dimensions: " + path);
+        TextureRegion[] frames = TextureRegion.split(texture, PLAYER_FRAME_WIDTH, PLAYER_FRAME_HEIGHT)[0];
+        if (frames.length != expectedFrames) throw new IllegalArgumentException("Unexpected player frame count: " + path);
+        Animation<TextureRegion> animation = new Animation<>(frameDuration, frames);
+        animation.setPlayMode(playMode);
+        return animation;
+    }
+    private TextureRegion pixelFrame(String path) {
+        Texture texture = pixelTexture(path);
+        if (texture.getWidth() != PLAYER_FRAME_WIDTH || texture.getHeight() != PLAYER_FRAME_HEIGHT)
+            throw new IllegalArgumentException("Unexpected pixel overlay dimensions: " + path);
+        return new TextureRegion(texture);
+    }
 
     void background(SpriteBatch batch, float elapsed) {
         float height = 1600f * background.getRegionHeight() / background.getRegionWidth();
@@ -45,13 +90,33 @@ final class NormalLevelArt implements Disposable {
             0, i * height - offset, 1600, height);
         batch.setColor(Color.WHITE);
     }
-    void player(SpriteBatch batch, NormalLevelController run, boolean damageFlash) {
-        float alpha = damageFlash && run.invulnerable > 0 && ((int)(run.elapsed * 14) & 1) == 0 ? .45f : 1;
-        batch.setColor(1, 1, 1, alpha);
-        // The artwork points up. This overload has NO rotation or mouse-derived angle.
-        batch.draw(player, run.x - 40, run.y - 40, 80, 80);
+    void player(SpriteBatch batch, NormalLevelController run, float horizontalMovement, float hitStateTime, float destroyStateTime) {
+        Animation<TextureRegion> animation;
+        float stateTime;
+        if (run.state == NormalLevelController.State.LOST && run.lossReason == NormalLevelController.LossReason.PLAYER_DESTROYED) {
+            animation = destroyAnimation; stateTime = destroyStateTime;
+        } else if (run.state == NormalLevelController.State.PLAYING && run.invulnerable > 0) {
+            animation = hitAnimation; stateTime = hitStateTime;
+        } else if (horizontalMovement < 0) {
+            animation = leftAnimation; stateTime = run.elapsed;
+        } else if (horizontalMovement > 0) {
+            animation = rightAnimation; stateTime = run.elapsed;
+        } else if (shootAnimation != null && run.isNormalWeaponFiring()) {
+            animation = shootAnimation; stateTime = run.elapsed;
+        } else {
+            animation = idleAnimation; stateTime = run.elapsed;
+        }
+        // Pixel frames already face up and encode lateral banking. Never rotate them toward the pointer.
+        batch.draw(animation.getKeyFrame(Math.max(0, stateTime)), run.x - PLAYER_RENDER_WIDTH / 2, run.y - PLAYER_RENDER_HEIGHT / 2,
+            PLAYER_RENDER_WIDTH, PLAYER_RENDER_HEIGHT);
+        // CRIMSON firing is an independent overlay: it never substitutes or mutates the ship body/bank frame.
+        if (crimsonMuzzleFlash != null && run.state == NormalLevelController.State.PLAYING
+                && run.invulnerable <= 0 && run.isCrimsonMuzzleFlashActive())
+            batch.draw(crimsonMuzzleFlash, run.x - PLAYER_RENDER_WIDTH / 2, run.y - PLAYER_RENDER_HEIGHT / 2,
+                PLAYER_RENDER_WIDTH, PLAYER_RENDER_HEIGHT);
         batch.setColor(Color.WHITE);
     }
+    float destroyDuration() { return destroyAnimation.getAnimationDuration(); }
     void enemy(SpriteBatch batch, NormalEnemy enemy, boolean damageFlash) {
         batch.setColor(1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, 1);
         batch.draw(enemies[enemy.kind.ordinal()], enemy.x - enemy.size / 2, enemy.y - enemy.size / 2,
@@ -61,6 +126,14 @@ final class NormalLevelArt implements Disposable {
     void heart(SpriteBatch batch, NormalLevelController.Heart pickup) {
         float size = 64 + (float)Math.sin(pickup.age * 4) * 3;
         batch.draw(heart, pickup.x - size / 2, pickup.y - size / 2, size, size);
+    }
+    void crimsonRocket(SpriteBatch batch, NormalProjectile rocket) {
+        if (crimsonRocket == null || !rocket.crimsonRocket()) return;
+        batch.draw(crimsonRocket, rocket.x - CRIMSON_ROCKET_RENDER_WIDTH / 2,
+            rocket.y - CRIMSON_ROCKET_RENDER_HEIGHT / 2,
+            CRIMSON_ROCKET_RENDER_WIDTH / 2, CRIMSON_ROCKET_RENDER_HEIGHT / 2,
+            CRIMSON_ROCKET_RENDER_WIDTH, CRIMSON_ROCKET_RENDER_HEIGHT,
+            1, 1, rocket.renderRotationDegrees());
     }
     void health(SpriteBatch batch, int hp, int maxHp) {
         for (int i = 0; i < maxHp; i++) batch.draw(i < hp ? fullHeart : emptyHeart, 1190 + i * 43, 838, 36, 36);

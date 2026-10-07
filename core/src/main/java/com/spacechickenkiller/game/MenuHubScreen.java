@@ -200,8 +200,11 @@ public class MenuHubScreen implements Screen {
     }
     public Texture pixelTexture() { return pixel; }
     public GameSettings settings() { return settings; }
+    public NormalCharacter selectedNormalCharacter() { return game.getSelectedNormalCharacter(); }
+    public void selectNormalCharacter(NormalCharacter character) { game.setSelectedNormalCharacter(character); }
     public BitmapFont pageTitleFont() { return pageTitleFont; }
     public BitmapFont pageButtonFont() { return pageButtonFont; }
+    public BitmapFont hudSmallFont() { return hudSmallFont; }
     public Texture backNormal() { return backNormal; } public Texture backHover() { return backHover; } public Texture backPressed() { return backPressed; }
     @Override public void show() {
         Gdx.input.setInputProcessor(stage);
@@ -215,7 +218,7 @@ public class MenuHubScreen implements Screen {
     @Override public void render(float delta) { ScreenUtils.clear(0.005f, 0.015f, 0.05f, 1f); stage.act(delta); stage.draw(); }
     @Override public void resize(int w, int h) { stage.getViewport().update(w,h,true); }
     @Override public void pause() { } @Override public void resume() { } @Override public void hide() { if (Gdx.input.getInputProcessor() == stage) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { stage.dispose(); background.dispose(); pixel.dispose(); if(logo!=null)logo.dispose(); pageTitleFont.dispose(); pageButtonFont.dispose(); hudLargeFont.dispose(); hudMediumFont.dispose(); hudSmallFont.dispose(); dispose(backNormal); dispose(backHover); dispose(backPressed); mainPage.disposePage(); settingsPage.disposePage(); }
+    @Override public void dispose() { stage.dispose(); background.dispose(); pixel.dispose(); if(logo!=null)logo.dispose(); pageTitleFont.dispose(); pageButtonFont.dispose(); hudLargeFont.dispose(); hudMediumFont.dispose(); hudSmallFont.dispose(); dispose(backNormal); dispose(backHover); dispose(backPressed); mainPage.disposePage(); characterPage.disposePage(); settingsPage.disposePage(); }
     private void dispose(Texture t) { if(t != null) t.dispose(); }
     private Texture texture(String path) { FileHandle f=Gdx.files.internal(path); return f.exists()?new Texture(f):null; }
     private Texture pixel() { Pixmap p=new Pixmap(1,1,Pixmap.Format.RGBA8888); p.setColor(Color.WHITE); p.fill(); Texture t=new Texture(p); p.dispose(); return t; }

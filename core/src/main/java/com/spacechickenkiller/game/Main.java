@@ -7,6 +7,7 @@ import com.badlogic.gdx.Screen;
 public class Main extends Game {
     private GameSettings settings;
     private PlayerProgress playerProgress;
+    private NormalCharacter selectedNormalCharacter = NormalCharacter.DEFAULT;
     @Override
     public void create() {
         settings = new GameSettings();
@@ -16,6 +17,10 @@ public class Main extends Game {
     }
     public GameSettings getSettings() { return settings; }
     public PlayerProgress getPlayerProgress() { return playerProgress; }
+    public NormalCharacter getSelectedNormalCharacter() { return selectedNormalCharacter; }
+    public void setSelectedNormalCharacter(NormalCharacter character) {
+        if (character != null) selectedNormalCharacter = character;
+    }
 
     /** Disposes the previous screen after an instant navigation change. */
     @Override
