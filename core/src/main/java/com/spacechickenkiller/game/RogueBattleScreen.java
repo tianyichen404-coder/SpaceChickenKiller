@@ -131,6 +131,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
     private void drawWorld() {
         batch.setProjectionMatrix(camera.combined);
         batch.begin();
+        art.exhaustTime(run.elapsed);
         art.background(batch, camera.position.x, camera.position.y);
         batch.end();
 

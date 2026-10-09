@@ -15,6 +15,8 @@ final class RogueArt implements Disposable {
     private final TextureRegion[] enemies = new TextureRegion[RogueRun.Kind.values().length];
     private final TextureRegion background;
     private int loaded;
+    private float exhaustTime;
+    private final EnemyExhaustArt[] exhaust = new EnemyExhaustArt[4];
 
     RogueArt() {
         try {
@@ -24,6 +26,7 @@ final class RogueArt implements Disposable {
             enemies[RogueRun.Kind.TANK.ordinal()] = load("chicken-tank.png");
             enemies[RogueRun.Kind.BOSS.ordinal()] = load("chicken-commander.png");
             background = load("expedition-nebula.jpg");
+            for (int i = 0; i < enemies.length; i++) exhaust[i] = new EnemyExhaustArt(enemies[i], i);
         } catch (RuntimeException error) {
             dispose();
             throw error;
@@ -38,6 +41,8 @@ final class RogueArt implements Disposable {
         texture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge);
         return new TextureRegion(texture);
     }
+
+    void exhaustTime(float elapsed) { exhaustTime = elapsed; }
 
     void background(SpriteBatch batch, float cameraX, float cameraY) {
         // A padded image drifts at 15% of the foreground speed, without stretching or tile seams.
@@ -56,7 +61,7 @@ final class RogueArt implements Disposable {
     void enemy(SpriteBatch batch, RogueRun.Enemy enemy, float targetX, float targetY) {
         float angle = (float)Math.atan2(targetY - enemy.y, targetX - enemy.x);
         float size = enemy.radius * (enemy.kind == RogueRun.Kind.BOSS ? 2.8f : 2.6f);
-        ship(batch, enemies[enemy.kind.ordinal()], enemy.x, enemy.y, size, angle);
+        exhaust[enemy.kind.ordinal()].draw(batch, enemy.x, enemy.y, size, angle * 180f / (float)Math.PI - 90f, exhaustTime, enemy.id * 1.73f);
     }
 
     /** Training reuses the exact v0.3.0 textures, filtering, centering, and sprite-facing convention. */
@@ -66,7 +71,9 @@ final class RogueArt implements Disposable {
 
     /** Supports the Training role-to-art mapping without giving its simulation any Roguelike behaviour. */
     void drawTutorialEnemy(SpriteBatch batch, RogueRun.Kind kind, float x, float y, float size, float facingDegrees, float alpha) {
-        shipDegrees(batch, enemies[kind.ordinal()], x, y, size, facingDegrees, alpha);
+        batch.setColor(1f, 1f, 1f, alpha);
+        exhaust[kind.ordinal()].draw(batch, x, y, size, facingDegrees - 90f, exhaustTime, kind.ordinal() * 1.7f);
+        batch.setColor(Color.WHITE);
     }
 
     private void ship(SpriteBatch batch, TextureRegion region, float x, float y, float size, float radians) {

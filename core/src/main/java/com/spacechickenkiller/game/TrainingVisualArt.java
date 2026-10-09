@@ -25,6 +25,8 @@ final class TrainingVisualArt implements Disposable {
     private static final float PLAYER_HEIGHT = NormalLevelArt.PLAYER_RENDER_HEIGHT;
     private final List<Texture> textures = new ArrayList<>();
     private final TextureRegion background;
+    private float exhaustTime;
+    private final EnemyExhaustArt[] exhaust = new EnemyExhaustArt[4];
     private final TextureRegion[] enemies = new TextureRegion[RogueRun.Kind.values().length];
     private final Animation<TextureRegion> idle, left, right, shoot, hit, destroy;
 
@@ -42,10 +44,12 @@ final class TrainingVisualArt implements Disposable {
             enemies[RogueRun.Kind.SHOOTER.ordinal()] = smoothRegion("art/v0.3.0/chicken-gunner.png");
             enemies[RogueRun.Kind.TANK.ordinal()] = smoothRegion("art/v0.3.0/chicken-tank.png");
             enemies[RogueRun.Kind.BOSS.ordinal()] = smoothRegion("art/v0.3.0/chicken-commander.png");
+            for (int i = 0; i < enemies.length; i++) exhaust[i] = new EnemyExhaustArt(enemies[i], i);
         } catch (RuntimeException error) { dispose(); throw error; }
     }
 
     void background(SpriteBatch batch, OrthographicCamera camera, float elapsed) {
+        exhaustTime = elapsed;
         float viewHeight = camera.viewportHeight * camera.zoom;
         float drawHeight = Math.max(viewHeight * 1.25f, 1125f);
         float drawWidth = drawHeight * background.getRegionWidth() / background.getRegionHeight();
@@ -72,9 +76,8 @@ final class TrainingVisualArt implements Disposable {
 
     void drawTutorialEnemy(SpriteBatch batch, RogueRun.Kind kind, float x, float y, float size,
                            float facingDegrees, float alpha) {
-        TextureRegion region = enemies[kind.ordinal()];
         batch.setColor(1f, 1f, 1f, alpha);
-        batch.draw(region, x - size / 2f, y - size / 2f, size / 2f, size / 2f, size, size, 1f, 1f, facingDegrees - 90f);
+        exhaust[kind.ordinal()].draw(batch, x, y, size, facingDegrees - 90f, exhaustTime, kind.ordinal() * 1.7f);
         batch.setColor(Color.WHITE);
     }
 

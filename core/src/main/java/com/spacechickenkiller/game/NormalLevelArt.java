@@ -22,6 +22,7 @@ final class NormalLevelArt implements Disposable {
     private TextureRegion background, mirroredBackground, heart, fullHeart, emptyHeart;
     private TextureRegion crimsonRocket, crimsonMuzzleFlash;
     private Animation<TextureRegion> idleAnimation, leftAnimation, rightAnimation, shootAnimation, hitAnimation, destroyAnimation;
+    private final EnemyExhaustArt[] exhaust = new EnemyExhaustArt[4];
     private final TextureRegion[] enemies = new TextureRegion[NormalEnemy.Kind.values().length];
 
     NormalLevelArt(NormalLevelDefinition definition, NormalCharacter character) {
@@ -46,6 +47,7 @@ final class NormalLevelArt implements Disposable {
             enemies[1] = load("art/v0.3.0/chicken-gunner.png");
             enemies[2] = load("art/v0.3.0/chicken-tank.png");
             enemies[3] = load("art/v0.3.0/chicken-commander.png");
+            for (int i = 0; i < enemies.length; i++) exhaust[i] = new EnemyExhaustArt(enemies[i], i);
             background = load(definition.background);
             mirroredBackground = new TextureRegion(background); mirroredBackground.flip(false, true);
             heart = load("art/shared/pickups/heart_pickup.png");
@@ -119,8 +121,7 @@ final class NormalLevelArt implements Disposable {
     float destroyDuration() { return destroyAnimation.getAnimationDuration(); }
     void enemy(SpriteBatch batch, NormalEnemy enemy, boolean damageFlash) {
         batch.setColor(1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, 1);
-        batch.draw(enemies[enemy.kind.ordinal()], enemy.x - enemy.size / 2, enemy.y - enemy.size / 2,
-            enemy.size / 2, enemy.size / 2, enemy.size, enemy.size, 1, 1, 180);
+        exhaust[enemy.kind.ordinal()].draw(batch, enemy.x, enemy.y, enemy.size, 180f, enemy.age, enemy.entryX * .037f);
         batch.setColor(Color.WHITE);
     }
     void heart(SpriteBatch batch, NormalLevelController.Heart pickup) {
