@@ -35,11 +35,13 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 
 /** Mechanically testable tutorial arena. Placeholder geometry deliberately stands in for final artwork. */
 public class TutorialBattleScreen implements Screen {
-    public static final float WIDTH = 1600f, HEIGHT = 900f;
+    public static final float WIDTH = RoguelikeWorld.VIEW_WIDTH, HEIGHT = RoguelikeWorld.VIEW_HEIGHT;
     /** TEST BUILD ONLY — F8 skips/fast-forwards the current Training tutorial step. Disable before release. */
     private static final boolean DEBUG_TUTORIAL_SKIP = true;
-    public static final float MAP_RADIUS = 2600f;
+    public static final float WORLD_WIDTH = RogueRun.ARENA_W, WORLD_HEIGHT = RogueRun.ARENA_H;
     private static final float PLAYER_RADIUS = 28f;
+    /** The DEFAULT render is 80x96 and faces up; shots begin just beyond its rotated nose. */
+    static final float PLAYER_MUZZLE_DISTANCE = NormalLevelArt.PLAYER_RENDER_HEIGHT * .5f + 8f;
     private static final float PLAYER_SPEED = 520f;
     private static final float FIRE_INTERVAL = .15f;
     /** Presentation only; the tutorial's scripted weapon gate remains authoritative. */
@@ -50,7 +52,6 @@ public class TutorialBattleScreen implements Screen {
     /** Shared text/spotlight rectangle for the compact bottom-right Ability status. */
     private static final float ABILITY_HUD_X = 1462f, ABILITY_HUD_Y = 52f;
     private static final float ABILITY_HUD_WIDTH = 96f, ABILITY_HUD_HEIGHT = 76f;
-    private static final float CAMERA_SMOOTH_RATE = 6f;
     private static final float PLAYER_INVULNERABILITY_DURATION = 1.5f;
     private static final float PLAYER_BLINK_INTERVAL = .12f;
     private static final float CHASER_SPEED = 185f, CHASER_RADIUS = 30f;
@@ -111,7 +112,8 @@ public class TutorialBattleScreen implements Screen {
     private final Group restartConfirmPage = new Group();
     private SettingsContent pauseSettingsContent;
     private final Texture pixel;
-    private float facingDegrees;
+    /** Radians, matching RogueRun/RogueBattleScreen's world-space aiming convention. */
+    private float facingRadians = MathUtils.PI / 2f;
     private float fireCooldown, visualElapsed, normalWeaponVisualTimer, lastHorizontalMovement, destroyAnimationTime;
     private float abilityCooldown;
     private float invulnerabilityTimer;
@@ -177,7 +179,8 @@ public class TutorialBattleScreen implements Screen {
         hudStage.addActor(fadeOverlay);
         fadeOverlay.addAction(Actions.fadeOut(fadeInDuration, Interpolation.fade));
         buildPauseUi();
-        worldCamera.position.set(0f, 0f, 0f);
+        playerPosition.set(WORLD_WIDTH / 2f, WORLD_HEIGHT / 2f);
+        worldCamera.position.set(playerPosition.x, playerPosition.y, 0f);
         worldCamera.update();
     }
 
@@ -206,6 +209,11 @@ public class TutorialBattleScreen implements Screen {
                 }
                 if (tutorialPresentation.acceptContinue()) { tutorial.continuePresentation(); return true; }
                 if (tutorial.canAim()) aimAtScreen(screenX, screenY);
+                return true;
+            }
+            @Override public boolean touchDragged(int screenX, int screenY, int pointer) {
+                if (!paused && !returningToMenu && tutorial.canAim() && insideWorldViewport(screenX, screenY))
+                    aimAtScreen(screenX, screenY);
                 return true;
             }
         });
@@ -627,9 +635,9 @@ public class TutorialBattleScreen implements Screen {
         return skipped;
     }
     private void spawnBullet() {
-        Vector2 direction = new Vector2(MathUtils.cosDeg(facingDegrees), MathUtils.sinDeg(facingDegrees));
+        Vector2 direction = new Vector2(MathUtils.cos(facingRadians), MathUtils.sin(facingRadians));
         Bullet bullet = new Bullet();
-        bullet.position.set(playerPosition).mulAdd(direction, PLAYER_RADIUS + 12f);
+        bullet.position.set(playerPosition).mulAdd(direction, PLAYER_MUZZLE_DISTANCE);
         bullet.velocity.set(direction).scl(BULLET_SPEED);
         bullets.add(bullet);
         normalWeaponVisualTimer = DEFAULT_WEAPON_VISUAL_DURATION;
@@ -681,7 +689,7 @@ public class TutorialBattleScreen implements Screen {
                 break;
             }
             if (hitEnemy) continue;
-            if (bullet.life > BULLET_LIFETIME || bullet.position.len2() > (MAP_RADIUS + 250f) * (MAP_RADIUS + 250f)) bullets.removeIndex(i);
+            if (bullet.life > BULLET_LIFETIME || RoguelikeWorld.isOutsideArena(bullet.position, 250f)) bullets.removeIndex(i);
         }
     }
     private void updateEnemies(float delta) {
@@ -720,7 +728,7 @@ public class TutorialBattleScreen implements Screen {
                 damagePlayer(1);
                 continue;
             }
-            if (projectile.life > ENEMY_PROJECTILE_LIFETIME || projectile.position.len2() > (MAP_RADIUS + 250f) * (MAP_RADIUS + 250f)) enemyProjectiles.removeIndex(i);
+            if (projectile.life > ENEMY_PROJECTILE_LIFETIME || RoguelikeWorld.isOutsideArena(projectile.position, 250f)) enemyProjectiles.removeIndex(i);
         }
     }
     /** Single reusable player-damage gateway for projectiles and future enemy attacks. */
@@ -743,12 +751,8 @@ public class TutorialBattleScreen implements Screen {
         enemyProjectiles.add(projectile);
     }
     private void updateCamera(float delta) {
-        if (settings.isCameraLockEnabled()) worldCamera.position.set(playerPosition.x, playerPosition.y, 0f);
-        else {
-            float alpha = 1f - (float)Math.exp(-CAMERA_SMOOTH_RATE * delta);
-            worldCamera.position.x += (playerPosition.x - worldCamera.position.x) * alpha;
-            worldCamera.position.y += (playerPosition.y - worldCamera.position.y) * alpha;
-        }
+        RoguelikeWorld.followCamera(worldCamera, playerPosition.x, playerPosition.y,
+            settings.isCameraLockEnabled(), delta);
         worldCamera.update();
     }
     /** Uses the actual battle camera extents (including zoom), not a player-distance approximation. */
@@ -761,6 +765,12 @@ public class TutorialBattleScreen implements Screen {
             && y + radius >= worldCamera.position.y - halfHeight - margin
             && y - radius <= worldCamera.position.y + halfHeight + margin;
     }
+    /** Matches the Roguelike battle screen's guard against aiming through letterbox bars. */
+    private boolean insideWorldViewport(int screenX, int screenY) {
+        int bottom = Gdx.graphics.getHeight() - screenY;
+        return screenX >= worldViewport.getScreenX() && screenX < worldViewport.getScreenX() + worldViewport.getScreenWidth()
+            && bottom >= worldViewport.getScreenY() && bottom < worldViewport.getScreenY() + worldViewport.getScreenHeight();
+    }
     private boolean canAcceptGameplayInput() {
         if (!waitingForGameplayKeyRelease) return true;
         if (Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_UP)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_DOWN)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_LEFT)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.MOVE_RIGHT)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.SHOOT)) || Gdx.input.isKeyPressed(settings.getKeyBinding(GameSettings.KeyBinding.ABILITY))) return false;
@@ -770,21 +780,20 @@ public class TutorialBattleScreen implements Screen {
     private void aimAtScreen(int screenX, int screenY) {
         mouseWorld.set(screenX, screenY, 0f);
         worldViewport.unproject(mouseWorld);
-        facingDegrees = MathUtils.atan2(mouseWorld.y - playerPosition.y, mouseWorld.x - playerPosition.x) * MathUtils.radiansToDegrees;
+        facingRadians = RoguelikeWorld.aimAngle(playerPosition.x, playerPosition.y, mouseWorld.x, mouseWorld.y);
     }
     private void spawnStaticWeaponsTrainingTarget() {
         staticWeaponsTrainingTarget = new DamageableTarget(38f, 5);
-        Vector2 direction = new Vector2(MathUtils.cosDeg(facingDegrees), MathUtils.sinDeg(facingDegrees));
+        Vector2 direction = new Vector2(MathUtils.cos(facingRadians), MathUtils.sin(facingRadians));
         staticWeaponsTrainingTarget.position.set(playerPosition).mulAdd(direction, 470f);
-        float maximumDistance = MAP_RADIUS - staticWeaponsTrainingTarget.radius - 35f;
-        if (staticWeaponsTrainingTarget.position.len2() > maximumDistance * maximumDistance) staticWeaponsTrainingTarget.position.setLength(maximumDistance);
+        RoguelikeWorld.clampInsideArena(staticWeaponsTrainingTarget.position, staticWeaponsTrainingTarget.radius + 35f);
     }
     private void spawnChasers() {
         enemies.clear();
         for (int i = 0; i < 3; i++) {
             TutorialEnemy enemy = new TutorialEnemy(TutorialEnemy.Type.CHASER, CHASER_RADIUS, CHASER_HEALTH, CHASER_SPEED, 0f);
-            float angle = facingDegrees + 120f + i * 75f;
-            enemy.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cosDeg(angle), MathUtils.sinDeg(angle)), 640f + i * 75f);
+            float angle = facingRadians + (120f + i * 75f) * MathUtils.degreesToRadians;
+            enemy.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cos(angle), MathUtils.sin(angle)), 640f + i * 75f);
             clampToArena(enemy.position, enemy.radius);
             enemies.add(enemy);
         }
@@ -793,8 +802,8 @@ public class TutorialBattleScreen implements Screen {
         enemies.clear();
         enemyProjectiles.clear();
         TutorialEnemy shooter = new TutorialEnemy(TutorialEnemy.Type.SHOOTER, SHOOTER_RADIUS, SHOOTER_HEALTH, SHOOTER_SPEED, SHOOTER_FIRE_INTERVAL);
-        float angle = facingDegrees + 180f;
-        shooter.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cosDeg(angle), MathUtils.sinDeg(angle)), 820f);
+        float angle = facingRadians + MathUtils.PI;
+        shooter.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cos(angle), MathUtils.sin(angle)), 820f);
         clampToArena(shooter.position, shooter.radius);
         shooter.beginFiringImmediately();
         healthTutorialShooterFiringEnabled = true;
@@ -810,11 +819,11 @@ public class TutorialBattleScreen implements Screen {
         float spawnRadius = debugReadyFormation ? 430f
                 : ABILITY_WAVE_VIEW_HALF_DIAGONAL + playerPosition.dst(worldCamera.position.x, worldCamera.position.y) + ABILITY_WAVE_OFFSCREEN_MARGIN;
         for (int i = 0; i < TutorialController.ABILITY_WAVE_ENEMY_COUNT; i++) {
-            float angle = facingDegrees + 360f * i / TutorialController.ABILITY_WAVE_ENEMY_COUNT;
+            float angle = facingRadians + MathUtils.PI2 * i / TutorialController.ABILITY_WAVE_ENEMY_COUNT;
             float variation = (i % 5 - 2) * (ABILITY_WAVE_RADIUS_VARIATION / 4f);
             TutorialEnemy enemy = new TutorialEnemy(TutorialEnemy.Type.ABILITY_TRAINING, ABILITY_ENEMY_RADIUS, 1,
                     ABILITY_ENEMY_SPEED, 0f);
-            enemy.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cosDeg(angle), MathUtils.sinDeg(angle)), spawnRadius + variation);
+            enemy.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cos(angle), MathUtils.sin(angle)), spawnRadius + variation);
             clampToArena(enemy.position, enemy.radius);
             if (!debugReadyFormation) enemy.beginFadeIn(ABILITY_WAVE_FADE_IN);
             enemies.add(enemy);
@@ -824,8 +833,7 @@ public class TutorialBattleScreen implements Screen {
         clampToArena(playerPosition, PLAYER_RADIUS);
     }
     private void clampToArena(Vector2 position, float radius) {
-        float maximumDistance = MAP_RADIUS - radius;
-        if (position.len2() > maximumDistance * maximumDistance) position.setLength(maximumDistance);
+        RoguelikeWorld.clampInsideArena(position, radius);
     }
     private void renderWorld() {
         ScreenUtils.clear(.003f, .01f, .035f, 1f);
@@ -838,10 +846,7 @@ public class TutorialBattleScreen implements Screen {
         shipBatch.end();
         shapes.setProjectionMatrix(worldCamera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
-        shapes.setColor(.015f, .11f, .24f, .30f);
-        shapes.circle(0f, 0f, MAP_RADIUS, 128);
-        shapes.setColor(.12f, .82f, 1f, .09f);
-        shapes.circle(0f, 0f, MAP_RADIUS - 70f, 128);
+        RoguelikeWorld.drawForeground(shapes);
         shapes.end();
         shipBatch.setProjectionMatrix(worldCamera.combined);
         shipBatch.begin();
@@ -856,10 +861,6 @@ public class TutorialBattleScreen implements Screen {
         radialBarrage.draw(shapes);
         drawEnemyProjectiles();
         shapes.end();
-        shapes.begin(ShapeRenderer.ShapeType.Line);
-        shapes.setColor(.14f, .86f, 1f, .72f); shapes.circle(0f, 0f, MAP_RADIUS, 128);
-        shapes.setColor(.12f, .62f, 1f, .25f); shapes.circle(0f, 0f, MAP_RADIUS - 38f, 128);
-        shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
     private void drawPlayer() {
@@ -867,12 +868,13 @@ public class TutorialBattleScreen implements Screen {
         boolean damaged = settings.isDamageFlashEnabled() && isPlayerBlinking();
         if (damaged && ((int)(blinkElapsed / PLAYER_BLINK_INTERVAL) % 2 == 1)) return;
         trainingArt.drawDefaultPlayer(shipBatch, playerPosition.x, playerPosition.y, visualElapsed, lastHorizontalMovement,
-            normalWeaponVisualTimer > 0f, damaged, tutorial.getState() == TutorialController.State.FAILED, destroyAnimationTime);
+            normalWeaponVisualTimer > 0f, damaged, tutorial.getState() == TutorialController.State.FAILED,
+            destroyAnimationTime, facingRadians);
     }
     private void drawTrainingTarget() {
         if (staticWeaponsTrainingTarget == null) return;
         float x = staticWeaponsTrainingTarget.position.x, y = staticWeaponsTrainingTarget.position.y;
-        float towardPlayer = MathUtils.atan2(playerPosition.y - y, playerPosition.x - x) * MathUtils.radiansToDegrees;
+        float towardPlayer = RoguelikeWorld.aimAngle(x, y, playerPosition.x, playerPosition.y);
         trainingArt.drawTutorialEnemy(shipBatch, RogueRun.Kind.TANK, x, y, staticWeaponsTrainingTarget.radius * 2.7f, towardPlayer, 1f);
     }
     private void drawTrainingTargetHealthBar() {
@@ -885,12 +887,14 @@ public class TutorialBattleScreen implements Screen {
     }
     private void drawBullets() {
         for (Bullet bullet : bullets)
-            GameplayProjectileArt.drawDefaultPlayerProjectile(shapes, bullet.position.x, bullet.position.y);
+            GameplayProjectileArt.drawFriendlyProjectile(shapes, bullet.position.x, bullet.position.y,
+                bullet.velocity.x, bullet.velocity.y);
     }
     private void drawEnemies() {
         for (TutorialEnemy enemy : enemies) {
             RogueRun.Kind artKind = enemy.type == TutorialEnemy.Type.SHOOTER ? RogueRun.Kind.SHOOTER : RogueRun.Kind.CHASER;
-            float towardPlayer = MathUtils.atan2(playerPosition.y - enemy.position.y, playerPosition.x - enemy.position.x) * MathUtils.radiansToDegrees;
+            float towardPlayer = RoguelikeWorld.aimAngle(enemy.position.x, enemy.position.y,
+                playerPosition.x, playerPosition.y);
             trainingArt.drawTutorialEnemy(shipBatch, artKind, enemy.position.x, enemy.position.y, enemy.radius * 2.8f, towardPlayer, enemy.getVisualAlpha());
         }
     }

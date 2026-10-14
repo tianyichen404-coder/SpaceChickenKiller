@@ -7,6 +7,7 @@ import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.utils.Disposable;
 import java.util.ArrayList;
 import java.util.List;
@@ -17,14 +18,14 @@ import java.util.List;
  */
 final class TrainingVisualArt implements Disposable {
     static final NormalCharacter TRAINING_CHARACTER = TrainingCharacterPolicy.resolveForTraining(null);
-    static final String GAMEPLAY_BACKGROUND_PATH = NormalLevelDefinition.level1().background;
+    static final String GAMEPLAY_BACKGROUND_PATH = GameplayBackgroundArt.NEBULA_PATH;
     static final String DEFAULT_IDLE_PATH = NormalCharacterArt.forCharacter(TRAINING_CHARACTER).idlePath;
     static final String DEFAULT_SHOOT_PATH = NormalCharacterArt.forCharacter(TRAINING_CHARACTER).shootPath;
     private static final int FRAME_WIDTH = 40, FRAME_HEIGHT = 48;
     private static final float PLAYER_WIDTH = NormalLevelArt.PLAYER_RENDER_WIDTH;
     private static final float PLAYER_HEIGHT = NormalLevelArt.PLAYER_RENDER_HEIGHT;
     private final List<Texture> textures = new ArrayList<>();
-    private final TextureRegion background;
+    private final GameplayBackgroundArt background;
     private float exhaustTime;
     private final EnemyExhaustArt[] exhaust = new EnemyExhaustArt[4];
     private final TextureRegion[] enemies = new TextureRegion[RogueRun.Kind.values().length];
@@ -39,7 +40,7 @@ final class TrainingVisualArt implements Disposable {
             shoot = pixelAnimation(art.shootPath, art.shootFrameDuration, 4, Animation.PlayMode.LOOP);
             hit = pixelAnimation(art.hitPath, NormalCharacterArt.HIT_FRAME_DURATION, 2, Animation.PlayMode.LOOP);
             destroy = pixelAnimation(art.destroyPath, NormalCharacterArt.DESTROY_FRAME_DURATION, 8, Animation.PlayMode.NORMAL);
-            background = smoothRegion(GAMEPLAY_BACKGROUND_PATH);
+            background = new GameplayBackgroundArt();
             enemies[RogueRun.Kind.CHASER.ordinal()] = smoothRegion("art/v0.3.0/chicken-scout.png");
             enemies[RogueRun.Kind.SHOOTER.ordinal()] = smoothRegion("art/v0.3.0/chicken-gunner.png");
             enemies[RogueRun.Kind.TANK.ordinal()] = smoothRegion("art/v0.3.0/chicken-tank.png");
@@ -50,18 +51,11 @@ final class TrainingVisualArt implements Disposable {
 
     void background(SpriteBatch batch, OrthographicCamera camera, float elapsed) {
         exhaustTime = elapsed;
-        float viewHeight = camera.viewportHeight * camera.zoom;
-        float drawHeight = Math.max(viewHeight * 1.25f, 1125f);
-        float drawWidth = drawHeight * background.getRegionWidth() / background.getRegionHeight();
-        float x = camera.position.x - drawWidth / 2f + (float)Math.sin(elapsed * .06f) * 22f;
-        float y = camera.position.y - drawHeight / 2f + (float)Math.cos(elapsed * .05f) * 16f;
-        batch.setColor(.40f, .46f, .60f, 1f);
-        batch.draw(background, x, y, drawWidth, drawHeight);
-        batch.setColor(Color.WHITE);
+        background.draw(batch, camera.position.x, camera.position.y, RogueRun.ARENA_W / 2f, RogueRun.ARENA_H / 2f);
     }
 
     void drawDefaultPlayer(SpriteBatch batch, float x, float y, float stateTime, float horizontalMovement,
-                           boolean firing, boolean damaged, boolean destroyed, float destroyTime) {
+                           boolean firing, boolean damaged, boolean destroyed, float destroyTime, float aimRadians) {
         Animation<TextureRegion> animation;
         float time;
         if (destroyed) { animation = destroy; time = destroyTime; }
@@ -70,14 +64,18 @@ final class TrainingVisualArt implements Disposable {
         else if (horizontalMovement > .0001f) { animation = right; time = stateTime; }
         else if (firing) { animation = shoot; time = stateTime; }
         else { animation = idle; time = stateTime; }
-        batch.draw(animation.getKeyFrame(Math.max(0f, time)), x - PLAYER_WIDTH / 2f, y - PLAYER_HEIGHT / 2f,
-            PLAYER_WIDTH, PLAYER_HEIGHT);
+        TextureRegion frame = animation.getKeyFrame(Math.max(0f, time));
+        // DEFAULT frames face up; use the same angle offset as Roguelike ships so nose == aim direction.
+        batch.draw(frame, x - PLAYER_WIDTH / 2f, y - PLAYER_HEIGHT / 2f,
+            PLAYER_WIDTH / 2f, PLAYER_HEIGHT / 2f, PLAYER_WIDTH, PLAYER_HEIGHT, 1f, 1f,
+            aimRadians * MathUtils.radiansToDegrees - 90f);
     }
 
     void drawTutorialEnemy(SpriteBatch batch, RogueRun.Kind kind, float x, float y, float size,
-                           float facingDegrees, float alpha) {
+                           float facingRadians, float alpha) {
         batch.setColor(1f, 1f, 1f, alpha);
-        exhaust[kind.ordinal()].draw(batch, x, y, size, facingDegrees - 90f, exhaustTime, kind.ordinal() * 1.7f);
+        exhaust[kind.ordinal()].draw(batch, x, y, size, facingRadians * MathUtils.radiansToDegrees - 90f,
+            exhaustTime, kind.ordinal() * 1.7f);
         batch.setColor(Color.WHITE);
     }
 
@@ -101,5 +99,9 @@ final class TrainingVisualArt implements Disposable {
         return animation;
     }
 
-    @Override public void dispose() { for (Texture texture : textures) texture.dispose(); textures.clear(); }
+    @Override public void dispose() {
+        background.dispose();
+        for (Texture texture : textures) texture.dispose();
+        textures.clear();
+    }
 }

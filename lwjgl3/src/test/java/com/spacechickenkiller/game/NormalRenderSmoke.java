@@ -39,7 +39,13 @@ public final class NormalRenderSmoke {
                     require(normal.controller.x == startX && normal.controller.y == startY, "Combat mouse input does not move ship");
                 }
                 if (frame == 280) {
-                    for (int i = 0; i < 1200 && normal.controller.waveNumber() < 2; i++) normal.controller.update(1f / 60, 0, 0, false);
+                    // This smoke path fast-forwards only the presentation transition. Resolve Wave 1
+                    // explicitly so its unattended scouts cannot legitimately breach the defense line
+                    // before the following ESC check verifies an active game's pause behavior.
+                    for (int i = 0; i < 1200 && normal.controller.waveNumber() < 2; i++) {
+                        normal.controller.update(1f / 60, 0, 0, false);
+                        for (NormalEnemy enemy : normal.controller.enemies) enemy.hp = 0;
+                    }
                     advance(2); capture = "normal-03-v-formation";
                 }
                 if (frame == 305) { key(Input.Keys.ESCAPE, true); pausedTime = normal.controller.elapsed; }
@@ -55,9 +61,19 @@ public final class NormalRenderSmoke {
                 if (frame == 380) key(Input.Keys.SHIFT_LEFT, false);
                 if (frame == 400) {
                     normal.controller.x = 40;
-                    for (int i = 0; i < 7200 && normal.controller.boss() == null; i++) normal.controller.update(1f / 60, 0, 0, false);
+                    for (int i = 0; i < 7200 && !normal.controller.isBossWarningPending(); i++) {
+                        normal.controller.update(1f / 60, 0, 0, false);
+                        for (NormalEnemy enemy : normal.controller.enemies) enemy.hp = 0;
+                    }
+                    require(normal.controller.isBossWarningPending(), "All five waves reach the Boss Warning");
+                    // The warning is screen-owned; render it once, then complete its real handoff before
+                    // asserting the Boss encounter. This keeps the warning in the smoke path rather than
+                    // bypassing it through the controller.
+                    normal.render(1f / 60);
+                    save("normal-06-boss-warning");
+                    normal.render(BossWarningOverlay.DURATION + .01f);
                     require(normal.controller.boss() != null && normal.controller.spawned == 26, "All five waves lead to one boss");
-                    advance(4); normal.controller.x = 800; normal.controller.y = 150;
+                    normal.controller.x = 800; normal.controller.y = 150;
                 }
                 if (frame == 425) capture = "normal-06-boss-fan";
                 if (frame == 435) advance(5);
@@ -86,15 +102,17 @@ public final class NormalRenderSmoke {
                     normal.controller.projectiles.add(new NormalProjectile(normal.controller.x, normal.controller.y, 0, 0, 1, true, false));
                 }
                 if (frame == 930) { require(normal.controller.state == NormalLevelController.State.LOST, "Defeat screen"); capture = "normal-11-defeat"; }
-                if (frame == 935) click(800, 330);
-                if (frame == 970) {
+                // A player-destruction loss keeps the destroy animation non-interactive until it has
+                // finished; click Retry only after that real presentation gate has elapsed.
+                if (frame == 970) click(800, 330);
+                if (frame == 1005) {
                     require(getScreen() instanceof NormalLevelScreen && getScreen() != normal, "Retry replaces and disposes screen");
                     normal = (NormalLevelScreen)getScreen(); require(normal.controller.hp == 5 && normal.controller.kills == 0, "Retry resets level"); key(Input.Keys.ESCAPE, true);
                 }
-                if (frame == 985) click(800, 308);
-                if (frame == 1035) { require(getScreen() instanceof MenuHubScreen, "Pause return opens Level Select"); key(Input.Keys.ESCAPE, true); }
-                if (frame == 1100) { capture = "normal-12-return-main"; }
-                if (frame == 1105) { System.out.println("NORMAL_RENDER_SMOKE_OK"); Gdx.app.exit(); }
+                if (frame == 1020) click(800, 308);
+                if (frame == 1070) { require(getScreen() instanceof MenuHubScreen, "Pause return opens Level Select"); key(Input.Keys.ESCAPE, true); }
+                if (frame == 1135) { capture = "normal-12-return-main"; }
+                if (frame == 1140) { System.out.println("NORMAL_RENDER_SMOKE_OK"); Gdx.app.exit(); }
                 getScreen().render(1f / 60);
                 if (capture != null) { save(capture); capture = null; }
             }

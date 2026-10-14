@@ -53,7 +53,9 @@ public final class RogueRenderSmoke {
                     Gdx.input.getInputProcessor().keyDown(Input.Keys.ESCAPE);
                     require(rogue.run.state == RogueRun.State.PAUSED, "ESC pauses");
                 }
-                if (frame == 285) capture("05-pause-resized");
+                if (frame == 275) click(800, 397);
+                if (frame == 285) { require(rogue.run.state == RogueRun.State.PAUSED, "Pause Settings keeps the shared expedition run paused"); capture("05-pause-settings"); }
+                if (frame == 286) click(350, 206);
                 if (frame == 290) {
                     click(800, 460); require(rogue.run.state == RogueRun.State.PLAYING, "Resume click");
                     Gdx.graphics.setWindowedMode(1600, 900);
@@ -63,14 +65,20 @@ public final class RogueRenderSmoke {
                 if (frame == 320) capture("06-boss");
                 if (frame == 325) rogue.run.state = RogueRun.State.WON;
                 if (frame == 340) capture("07-victory");
-                if (frame == 345) click(800, 375);
+                if (frame == 345) { setSelectedCharacter(NormalCharacter.CRIMSON); click(800, 375); }
                 if (frame == 355) {
                     require(getScreen() instanceof RogueBattleScreen && getScreen() != rogue, "Restart replaces screen");
                     rogue = (RogueBattleScreen)getScreen();
                     require(rogue.run.level == 1 && rogue.run.kills == 0 && rogue.run.hp == 5, "Restart clears progression");
+                    require(rogue.run.character == NormalCharacter.CRIMSON, "Expedition resolves the shared selected CRIMSON character");
+                    RogueRun.Enemy target = new RogueRun.Enemy(99, RogueRun.Kind.CHASER, rogue.run.x + 460, rogue.run.y, 100, 20, 0);
+                    target.warning = 0; rogue.run.enemies.add(target);
+                    rogue.run.update(1f / 120, 0, 0, true, false);
+                    require(rogue.run.shots.size() == NormalLevelController.CRIMSON_ROCKETS_PER_VOLLEY, "CRIMSON runtime fires twin shared rockets");
+                    capture("08-crimson-expedition");
                     rogue.run.state = RogueRun.State.LOST;
                 }
-                if (frame == 370) capture("08-defeat");
+                if (frame == 370) capture("09-defeat");
                 if (frame == 375) click(800, 277);
                 if (frame == 430) { require(getScreen() instanceof MenuHubScreen, "Return to menu"); click(800, 600); }
                 if (frame == 490) capture("09-level-select");

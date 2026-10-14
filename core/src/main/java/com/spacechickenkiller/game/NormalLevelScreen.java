@@ -67,7 +67,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
     public NormalLevelScreen(Main game) { this(game, NormalLevelDefinition.level1()); }
     public NormalLevelScreen(Main game, NormalLevelDefinition level) {
         this.game = game; settings = game.getSettings();
-        controller = new NormalLevelController(level, game.getSelectedNormalCharacter()); art = new NormalLevelArt(level, game.getSelectedNormalCharacter());
+        controller = new NormalLevelController(level, game.getSelectedCharacter()); art = new NormalLevelArt(level, game.getSelectedCharacter());
     }
     @Override public void show() { Gdx.input.setInputProcessor(input); }
     @Override public void hide() { heldKeys.clear(); if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
@@ -145,7 +145,9 @@ public final class NormalLevelScreen extends ScreenAdapter {
             } else if (p.crimsonRocket()) {
                 // Texture-backed missile is rendered during the SpriteBatch pass; smoke remains above.
             } else {
-                GameplayProjectileArt.drawDefaultPlayerProjectile(shapes, p.x, p.y);
+                // Keep Normal Level's established forward-bolt presentation; Training uses the expedition trail material.
+                shapes.setColor(.15f, .8f, 1f, .23f); shapes.rect(p.x - 6f, p.y - 15f, 12f, 32f);
+                shapes.setColor(.55f, .98f, 1f, 1f); shapes.rect(p.x - 2f, p.y - 12f, 4f, 26f);
             }
         }
         for (NormalLevelController.Effect e : controller.effects) {

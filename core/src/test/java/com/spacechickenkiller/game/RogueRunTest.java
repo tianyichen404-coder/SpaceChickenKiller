@@ -4,7 +4,7 @@ package com.spacechickenkiller.game;
 public final class RogueRunTest {
     private static int checks;
     public static void main(String[] args) {
-        movementAndPause(); upgrades(); rarityChoices(); rerolls(); combat(); runCoins(); bossPhases(); endings(); longRun();
+        movementAndPause(); characterWeapons(); upgrades(); rarityChoices(); rerolls(); combat(); runCoins(); bossPhases(); endings(); longRun();
         System.out.println("RogueRun: " + checks + " assertions passed");
     }
     private static void check(boolean condition, String message) {
@@ -22,6 +22,39 @@ public final class RogueRunTest {
         a.update(.025f, 1, 1, true, true);
         check(a.elapsed == time && a.x == x && a.shots.isEmpty(), "Pause freezes simulation and inputs");
         a.togglePause(); step(a); check(a.elapsed > time, "Resume advances simulation");
+    }
+    private static void characterWeapons() {
+        RogueRun defaultRun = new RogueRun(701, NormalCharacter.DEFAULT);
+        defaultRun.angle = 0f;
+        defaultRun.update(1f / 120, 0, 0, true, false);
+        check(defaultRun.character == NormalCharacter.DEFAULT && defaultRun.shots.size() == 2,
+            "DEFAULT starts each Roguelike volley from two shared wing hardpoints");
+        check(defaultRun.shots.get(0).type == RogueRun.ProjectileType.DEFAULT_BOLT
+                && defaultRun.shots.get(1).type == RogueRun.ProjectileType.DEFAULT_BOLT,
+            "DEFAULT primary shots retain the shared bolt projectile type");
+        check(Math.abs(defaultRun.fireInterval() - NormalLevelController.DEFAULT_NORMAL_FIRE_INTERVAL) < .0001f,
+            "DEFAULT primary cadence derives from the shared Normal value");
+        RogueRun crimson = new RogueRun(702, NormalCharacter.CRIMSON);
+        RogueRun.Enemy target = new RogueRun.Enemy(1, RogueRun.Kind.CHASER, crimson.x + 500, crimson.y, 100, 20, 0);
+        target.warning = 0; crimson.enemies.add(target); crimson.angle = 0f;
+        crimson.update(1f / 120, 1, 0, true, false);
+        check(crimson.character == NormalCharacter.CRIMSON && crimson.shots.size() == NormalLevelController.CRIMSON_ROCKETS_PER_VOLLEY,
+            "CRIMSON fires its shared twin rocket base volley in Roguelike");
+        for (RogueRun.Shot shot : crimson.shots) {
+            check(shot.type == RogueRun.ProjectileType.CRIMSON_ROCKET && shot.damage == NormalLevelController.CRIMSON_ROCKET_DAMAGE,
+                "Every CRIMSON primary projectile is a shared-damage rocket");
+            check(Math.abs(shot.headingRadians) < .001f && shot.target == target,
+                "CRIMSON rocket launches along aim and remembers a valid target");
+        }
+        check(crimson.isCrimsonMuzzleFlashActive() && Math.abs(crimson.fireInterval() - NormalLevelController.CRIMSON_ROCKET_FIRE_INTERVAL) < .0001f,
+            "CRIMSON actual volley enables only the shared short muzzle flash and 2-second cadence");
+        float firstHeading = crimson.shots.get(0).headingRadians;
+        target.y += 220; for (int i = 0; i < 30; i++) crimson.update(1f / 120, 0, 0, false, false);
+        check(crimson.shots.get(0).headingRadians > firstHeading && crimson.shots.get(0).speed > NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED,
+            "CRIMSON rocket turns gradually after launch delay and accelerates");
+        crimson.update(1f / 120, 1, 0, true, false);
+        check(crimson.shots.size() == NormalLevelController.CRIMSON_ROCKETS_PER_VOLLEY,
+            "Held fire cannot accumulate or burst CRIMSON volleys during cooldown");
     }
     private static void upgrades() {
         RogueRun r = new RogueRun(9); r.xp = 35; step(r);

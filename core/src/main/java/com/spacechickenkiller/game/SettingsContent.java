@@ -36,13 +36,17 @@ public class SettingsContent extends Group {
     private GameSettings.KeyBinding waitingFor;
 
     public SettingsContent(GameSettings settings, Texture pixel, float scrollX, float scrollY, float scrollWidth, float scrollHeight, float resetX, float resetY, float resetWidth, float resetHeight) {
+        this(settings, pixel, scrollX, scrollY, scrollWidth, scrollHeight, resetX, resetY, resetWidth, resetHeight, false);
+    }
+    /** Lets Expedition keep its terminal UI typeface without changing shared menu/training settings. */
+    public SettingsContent(GameSettings settings, Texture pixel, float scrollX, float scrollY, float scrollWidth, float scrollHeight, float resetX, float resetY, float resetWidth, float resetHeight, boolean useSystemFont) {
         this.settings = settings;
         this.pixel = pixel;
         setSize(MenuHubScreen.WIDTH, MenuHubScreen.HEIGHT);
         setTouchable(Touchable.childrenOnly);
-        labelFont = font("ui/fonts/hud.ttf", 20);
-        sectionFont = font("ui/fonts/menu.ttf", 25);
-        controlFont = font("ui/fonts/menu.ttf", 19);
+        labelFont = useSystemFont ? GameFonts.system(20) : font("ui/fonts/hud.ttf", 20);
+        sectionFont = useSystemFont ? GameFonts.system(25) : font("ui/fonts/menu.ttf", 25);
+        controlFont = useSystemFont ? GameFonts.system(19) : font("ui/fonts/menu.ttf", 19);
         content.top().left();
         content.defaults().padLeft(12f).padRight(12f);
         content.setWidth(scrollWidth - 28f);

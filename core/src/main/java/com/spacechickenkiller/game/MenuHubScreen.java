@@ -200,8 +200,11 @@ public class MenuHubScreen implements Screen {
     }
     public Texture pixelTexture() { return pixel; }
     public GameSettings settings() { return settings; }
-    public NormalCharacter selectedNormalCharacter() { return game.getSelectedNormalCharacter(); }
-    public void selectNormalCharacter(NormalCharacter character) { game.setSelectedNormalCharacter(character); }
+    public NormalCharacter selectedCharacter() { return game.getSelectedCharacter(); }
+    public void selectCharacter(NormalCharacter character) { game.setSelectedCharacter(character); }
+    /** Compatibility aliases keep existing Normal-select UI callers source-compatible. */
+    public NormalCharacter selectedNormalCharacter() { return selectedCharacter(); }
+    public void selectNormalCharacter(NormalCharacter character) { selectCharacter(character); }
     public BitmapFont pageTitleFont() { return pageTitleFont; }
     public BitmapFont pageButtonFont() { return pageButtonFont; }
     public BitmapFont hudSmallFont() { return hudSmallFont; }

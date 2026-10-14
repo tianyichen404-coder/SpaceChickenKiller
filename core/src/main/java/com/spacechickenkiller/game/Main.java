@@ -7,7 +7,8 @@ import com.badlogic.gdx.Screen;
 public class Main extends Game {
     private GameSettings settings;
     private PlayerProgress playerProgress;
-    private NormalCharacter selectedNormalCharacter = NormalCharacter.DEFAULT;
+    /** Shared playable-character selection for Normal and Expedition; Training resolves DEFAULT locally. */
+    private NormalCharacter selectedPlayableCharacter = NormalCharacter.DEFAULT;
     @Override
     public void create() {
         settings = new GameSettings();
@@ -17,10 +18,11 @@ public class Main extends Game {
     }
     public GameSettings getSettings() { return settings; }
     public PlayerProgress getPlayerProgress() { return playerProgress; }
-    public NormalCharacter getSelectedNormalCharacter() { return selectedNormalCharacter; }
-    public void setSelectedNormalCharacter(NormalCharacter character) {
-        if (character != null) selectedNormalCharacter = character;
-    }
+    public NormalCharacter getSelectedCharacter() { return selectedPlayableCharacter; }
+    public void setSelectedCharacter(NormalCharacter character) { if (character != null) selectedPlayableCharacter = character; }
+    /** Compatibility aliases retained for established Normal-level callers. */
+    public NormalCharacter getSelectedNormalCharacter() { return getSelectedCharacter(); }
+    public void setSelectedNormalCharacter(NormalCharacter character) { setSelectedCharacter(character); }
 
     /** Disposes the previous screen after an instant navigation change. */
     @Override
