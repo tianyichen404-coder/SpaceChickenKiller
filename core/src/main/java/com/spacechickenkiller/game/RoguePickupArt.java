@@ -1,12 +1,26 @@
 package com.spacechickenkiller.game;
 
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.GL20;
 import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
 
 /** Exact shared vector identity for Roguelike XP crystals and Run Coin pickups. */
 final class RoguePickupArt {
     private RoguePickupArt() { }
 
-    static void draw(ShapeRenderer shapes, RogueRun.Pickup pickup) {
+    /**
+     * Owns the complete pickup layer so each mode composites the translucent halo
+     * with the same alpha state immediately before it is drawn.
+     */
+    static void drawPass(ShapeRenderer shapes, Iterable<RogueRun.Pickup> pickups) {
+        Gdx.gl.glEnable(GL20.GL_BLEND);
+        Gdx.gl.glBlendFunc(GL20.GL_SRC_ALPHA, GL20.GL_ONE_MINUS_SRC_ALPHA);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        for (RogueRun.Pickup pickup : pickups) draw(shapes, pickup);
+        shapes.end();
+    }
+
+    private static void draw(ShapeRenderer shapes, RogueRun.Pickup pickup) {
         if (pickup.type == RogueRun.PickupType.HEART) return;
         float pulse = 1f + .12f * (float)Math.sin(pickup.age * 5f);
         if (pickup.type == RogueRun.PickupType.RUN_COIN) {

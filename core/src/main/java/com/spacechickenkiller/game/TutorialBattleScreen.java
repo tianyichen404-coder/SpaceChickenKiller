@@ -71,6 +71,7 @@ public class TutorialBattleScreen implements Screen {
     /** Training resolves the current shared DEFAULT visuals locally; roster selection is intentionally ignored. */
     private final SpriteBatch shipBatch = new SpriteBatch();
     private final TrainingVisualArt trainingArt = new TrainingVisualArt();
+    private final TrainingDangerVignette dangerVignette = new TrainingDangerVignette();
     private final GameplayProjectileArt projectileArt = new GameplayProjectileArt();
     private final Stage hudStage = new Stage(new FitViewport(WIDTH, HEIGHT));
     private final Stage pauseStage = new Stage(new FitViewport(WIDTH, HEIGHT));
@@ -268,6 +269,7 @@ public class TutorialBattleScreen implements Screen {
         }
         if (!paused && !returningToMenu) update(delta);
         renderWorld();
+        renderDangerVignette();
         updateHud();
         hudStage.act(delta);
         if (!paused && tutorialPresentation.consumeAutoContinue()) tutorial.continuePresentation();
@@ -940,8 +942,8 @@ public class TutorialBattleScreen implements Screen {
         shapes.setProjectionMatrix(worldCamera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         RoguelikeWorld.drawForeground(shapes);
-        for (RogueRun.Pickup pickup : rogueProgression.pickups()) RoguePickupArt.draw(shapes, pickup);
         shapes.end();
+        RoguePickupArt.drawPass(shapes, rogueProgression.pickups());
         shipBatch.setProjectionMatrix(worldCamera.combined);
         shipBatch.begin();
         drawTrainingTarget();
@@ -956,6 +958,15 @@ public class TutorialBattleScreen implements Screen {
         radialBarrage.draw(shapes);
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+    /** Runs above the world but below the HUD so warning text remains readable. */
+    private void renderDangerVignette() {
+        if (!TrainingDangerVignette.isActiveFor(tutorial)) return;
+        hudStage.getViewport().apply();
+        shipBatch.setProjectionMatrix(hudStage.getCamera().combined);
+        shipBatch.begin();
+        dangerVignette.draw(shipBatch, visualElapsed);
+        shipBatch.end();
     }
     private void drawPlayer() {
         // Global Damage Flash controls the optional blink; the shared hit animation still carries the feedback.
@@ -1085,7 +1096,7 @@ public class TutorialBattleScreen implements Screen {
     @Override public void resize(int width, int height) { worldViewport.update(width, height, false); hudStage.getViewport().update(width, height, true); pauseStage.getViewport().update(width, height, true); }
     @Override public void pause() { } @Override public void resume() { }
     @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { hudStage.dispose(); pauseStage.dispose(); projectileArt.dispose(); shapes.dispose(); shipBatch.dispose(); trainingArt.dispose(); pixel.dispose(); heartFull.dispose(); heartEmpty.dispose(); heartPickupTexture.dispose(); hudFont.dispose(); hudSmallFont.dispose(); upgradeSmallFont.dispose(); upgradeNormalFont.dispose(); upgradeTitleFont.dispose(); }
+    @Override public void dispose() { hudStage.dispose(); pauseStage.dispose(); dangerVignette.dispose(); projectileArt.dispose(); shapes.dispose(); shipBatch.dispose(); trainingArt.dispose(); pixel.dispose(); heartFull.dispose(); heartEmpty.dispose(); heartPickupTexture.dispose(); hudFont.dispose(); hudSmallFont.dispose(); upgradeSmallFont.dispose(); upgradeNormalFont.dispose(); upgradeTitleFont.dispose(); }
     private class HeartHud extends Actor {
         private static final float HEART_SIZE = 36f;
         private static final float HEART_GAP = 10f;

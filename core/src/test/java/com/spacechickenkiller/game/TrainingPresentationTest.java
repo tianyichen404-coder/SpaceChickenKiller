@@ -229,9 +229,11 @@ public final class TrainingPresentationTest {
         tutorial.reportHeartPickupCollected();
         tutorial.continuePresentation();
         require(tutorial.isAbilityWarningActive(), "Existing Ability warning still follows the Heart lesson");
+        require(TrainingDangerVignette.isActiveFor(tutorial), "Danger vignette is limited to the Ability warning phase");
         require(tutorial.debugFinishAbilityApproach() && tutorial.consumeAbilityWaveSpawnRequest()
                 && tutorial.isAbilityExplanation(),
             "Existing Ability wave and explanation remain reachable");
+        require(!TrainingDangerVignette.isActiveFor(tutorial), "Danger vignette clears before Ability explanation and activation");
         tutorial.continuePresentation();
         tutorial.reportAbilityActivated();
         for (int i = 0; i < TutorialController.ABILITY_WAVE_ENEMY_COUNT; i++) tutorial.reportAbilityEnemyDestroyed();

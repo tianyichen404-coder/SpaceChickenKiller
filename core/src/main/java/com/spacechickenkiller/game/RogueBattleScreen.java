@@ -176,8 +176,8 @@ public final class RogueBattleScreen extends ScreenAdapter {
         blend();
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         RoguelikeWorld.drawForeground(shapes);
-        for (RogueRun.Pickup pickup : run.pickups) RoguePickupArt.draw(shapes, pickup);
         shapes.end();
+        RoguePickupArt.drawPass(shapes, run.pickups);
 
         batch.begin();
         batch.setColor(Color.WHITE);

@@ -10,7 +10,7 @@ import com.badlogic.gdx.math.MathUtils;
 import com.badlogic.gdx.scenes.scene2d.Actor;
 import com.badlogic.gdx.scenes.scene2d.Touchable;
 
-/** HUD-only warning border and rebind-aware Ability key guide. */
+/** HUD warning copy and rebind-aware Ability key guide. */
 public class AbilityTutorialOverlay extends Actor {
     /** Left-middle safe area: separate from the central narration and lower-right Ability HUD. */
     private static final float KEY_X = 55f, KEY_Y = 300f, KEY_WIDTH = 300f, KEY_HEIGHT = 74f;
@@ -47,18 +47,6 @@ public class AbilityTutorialOverlay extends Actor {
     }
 
     private void drawWarning(Batch batch, float alpha) {
-        float pulse = .45f + .55f * Math.abs(MathUtils.sin(elapsed * 16f));
-        float glow = 28f + 28f * pulse;
-        batch.setColor(1f, .03f, .08f, .34f * pulse * alpha);
-        batch.draw(pixel, 0f, 0f, getWidth(), glow);
-        batch.draw(pixel, 0f, getHeight() - glow, getWidth(), glow);
-        batch.draw(pixel, 0f, 0f, glow, getHeight());
-        batch.draw(pixel, getWidth() - glow, 0f, glow, getHeight());
-        batch.setColor(1f, .20f, .24f, 1f * pulse * alpha);
-        batch.draw(pixel, 0f, 0f, getWidth(), 5f);
-        batch.draw(pixel, 0f, getHeight() - 5f, getWidth(), 5f);
-        batch.draw(pixel, 0f, 0f, 5f, getHeight());
-        batch.draw(pixel, getWidth() - 5f, 0f, 5f, getHeight());
         font.setColor(1f, .30f, .34f, alpha);
         font.draw(batch, "WARNING", 690f, 496f);
         font.setColor(1f, .72f, .72f, .94f * alpha);
