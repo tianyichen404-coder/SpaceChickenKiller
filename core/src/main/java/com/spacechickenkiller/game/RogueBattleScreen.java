@@ -21,7 +21,6 @@ import com.badlogic.gdx.scenes.scene2d.Stage;
 /** A separate expedition screen: training and its saved progress remain owned by the tutorial. */
 public final class RogueBattleScreen extends ScreenAdapter {
     private static final float W = RoguelikeWorld.VIEW_WIDTH, H = RoguelikeWorld.VIEW_HEIGHT, STEP = 1f / 120;
-    private static final float REROLL_X = 650, REROLL_Y = 205, REROLL_W = 300, REROLL_H = 52;
     private static final Color CYAN = new Color(.35f, .88f, 1, 1);
     private final Main game;
     private final GameSettings settings;
@@ -33,6 +32,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
     private final SpriteBatch batch = new SpriteBatch();
     private final BossWarningOverlay bossWarning = new BossWarningOverlay();
     private final RogueArt art;
+    private final GameplayProjectileArt projectileArt;
     private final Stage pauseSettingsStage;
     private final Texture pauseSettingsPixel;
     private final SettingsContent pauseSettingsContent;
@@ -51,6 +51,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
         NormalCharacter selectedCharacter = game.getSelectedCharacter();
         run = new RogueRun(System.nanoTime(), selectedCharacter);
         art = new RogueArt(selectedCharacter);
+        projectileArt = new GameplayProjectileArt();
         pauseSettingsPixel = pixelTexture();
         pauseSettingsStage = new Stage(hud);
         pauseSettingsContent = new SettingsContent(settings, pauseSettingsPixel, 255f, 245f, 1090f, 330f, 1060f, 180f, 250f, 52f, true);
@@ -81,10 +82,9 @@ public final class RogueBattleScreen extends ScreenAdapter {
                 if (run.state == RogueRun.State.PLAYING) { aim(sx, sy); return true; }
                 hud.unproject(pointer.set(sx, sy));
                 if (run.state == RogueRun.State.UPGRADE) {
-                    if (hit(REROLL_X, REROLL_Y, REROLL_W, REROLL_H)) { run.rerollUpgrades(); return true; }
-                    for (int i = 0; i < run.choices.size(); i++) {
-                        if (hit(190 + i * 415, 285, 390, 280)) { run.choose(i); accumulator = 0; break; }
-                    }
+                    if (RogueUpgradeOverlay.rerollAt(pointer.x, pointer.y)) { run.rerollUpgrades(); return true; }
+                    int choice = RogueUpgradeOverlay.choiceAt(pointer.x, pointer.y, run.choices.size());
+                    if (choice >= 0) { run.choose(choice); accumulator = 0; }
                 } else if (run.state == RogueRun.State.PAUSED) {
                     if (hit(565, 435, 470, 65)) run.togglePause();
                     else if (hit(565, 365, 470, 65)) showPauseSettings();
@@ -176,26 +176,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
         blend();
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         RoguelikeWorld.drawForeground(shapes);
-        for (RogueRun.Pickup p : run.pickups) {
-            if (p.type == RogueRun.PickupType.HEART) continue;
-            float pulse = 1 + .12f * sin(p.age * 5);
-            if (p.type == RogueRun.PickupType.RUN_COIN) {
-                shapes.setColor(1f, .65f, .12f, .16f);
-                shapes.circle(p.x, p.y, 16 * pulse, 16);
-                shapes.setColor(1f, .71f, .11f, 1f);
-                shapes.circle(p.x, p.y, 8, 8);
-                shapes.setColor(1f, .95f, .63f, 1f);
-                shapes.triangle(p.x, p.y + 4.5f, p.x - 3.5f, p.y, p.x, p.y - 4.5f);
-                shapes.triangle(p.x, p.y + 4.5f, p.x + 3.5f, p.y, p.x, p.y - 4.5f);
-            } else {
-                shapes.setColor(.2f, 1f, .7f, .15f);
-                shapes.circle(p.x, p.y, 16 * pulse, 16);
-                shapes.setColor(.3f, 1f, .73f, 1f);
-                shapes.triangle(p.x, p.y + 8, p.x - 6, p.y, p.x + 6, p.y);
-                shapes.triangle(p.x, p.y - 8, p.x - 6, p.y, p.x + 6, p.y);
-                shapes.setColor(.8f, 1f, .9f, 1f); shapes.triangle(p.x, p.y + 6, p.x - 4, p.y, p.x, p.y);
-            }
-        }
+        for (RogueRun.Pickup pickup : run.pickups) RoguePickupArt.draw(shapes, pickup);
         shapes.end();
 
         batch.begin();
@@ -235,27 +216,27 @@ public final class RogueBattleScreen extends ScreenAdapter {
             shapes.setColor(.02f, .025f, .04f, alpha * .68f);
             shapes.rect(smoke.x - 3f, smoke.y - 3f, 6f, 6f);
         }
-        // Projectiles stay above the detailed hulls and use contrasting core/glow colors.
-        for (RogueRun.Shot shot : run.shots) {
-            if (shot.type == RogueRun.ProjectileType.CRIMSON_ROCKET) continue;
-            if (shot.hostile) {
-                shapes.setColor(1, .16f, .3f, .2f); shapes.circle(shot.x, shot.y, 11, 12);
-                shapes.setColor(1, .25f, .35f, 1); shapes.circle(shot.x, shot.y, 6, 12);
-                shapes.setColor(1, .88f, .7f, 1); shapes.circle(shot.x, shot.y, 2.5f, 8);
-            } else {
-                shapes.setColor(.15f, .8f, 1, .24f); shapes.circle(shot.x, shot.y, 8, 12);
-                float length = (float)Math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy);
-                if (length > 0) {
-                    shapes.setColor(CYAN);
-                    shapes.rectLine(shot.x - shot.vx / length * 12, shot.y - shot.vy / length * 12, shot.x, shot.y, 3);
-                }
-                shapes.setColor(.83f, .97f, 1, 1); shapes.circle(shot.x, shot.y, 3, 8);
+        // Upgrade/ability projectiles retain their existing generic expedition material.
+        for (RogueRun.Shot shot : run.shots) if (!shot.hostile
+                && shot.type != RogueRun.ProjectileType.DEFAULT_BOLT
+                && shot.type != RogueRun.ProjectileType.CRIMSON_ROCKET) {
+            shapes.setColor(.15f, .8f, 1, .24f); shapes.circle(shot.x, shot.y, 8, 12);
+            float length = (float)Math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy);
+            if (length > 0) {
+                shapes.setColor(CYAN);
+                shapes.rectLine(shot.x - shot.vx / length * 12, shot.y - shot.vy / length * 12, shot.x, shot.y, 3);
             }
+            shapes.setColor(.83f, .97f, 1, 1); shapes.circle(shot.x, shot.y, 3, 8);
         }
         shapes.end();
         batch.begin();
         batch.setColor(Color.WHITE);
-        for (RogueRun.Shot shot : run.shots) if (shot.type == RogueRun.ProjectileType.CRIMSON_ROCKET) art.rocket(batch, shot);
+        for (RogueRun.Shot shot : run.shots) {
+            if (shot.type == RogueRun.ProjectileType.CRIMSON_ROCKET) art.rocket(batch, shot);
+            else if (shot.hostile) projectileArt.drawEnemyProjectile(batch, shot.x, shot.y, run.elapsed);
+            else if (shot.type == RogueRun.ProjectileType.DEFAULT_BOLT)
+                projectileArt.drawFriendlyProjectile(batch, shot.x, shot.y, shot.vx, shot.vy, run.elapsed);
+        }
         batch.end();
         shapes.begin(ShapeRenderer.ShapeType.Line);
         for (RogueRun.Enemy e : run.enemies) if (run.isBossPhaseShifting(e)) {
@@ -294,6 +275,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         rect(25, 785, 480, 90, .02f, .05f, .1f, .94f);
         rect(1115, 785, 460, 90, .02f, .05f, .1f, .94f);
+        rect(1305, 92, 270, 76, .02f, .05f, .1f, .94f);
         rect(25, 65, 1550, 10, .04f, .14f, .2f, 1);
         rect(25, 65, 1550 * Math.min(1, run.xp / (float)run.xpNeeded()), 10, .3f, 1, .73f, 1);
         for (int i = 0; i < run.maxHp; i++) rect(45 + i * 32, 803, 23, 13, i < run.hp ? 1 : .2f, .25f, .4f, 1);
@@ -304,16 +286,12 @@ public final class RogueBattleScreen extends ScreenAdapter {
             rect(535, 808, 530 * Math.max(0, e.hp / e.maxHp), 12, 1, .25f, .38f, 1);
         }
         if (run.state != RogueRun.State.PLAYING) {
-            rect(0, 0, W, H, .005f, .012f, .035f, .88f);
             if (run.state == RogueRun.State.UPGRADE) {
                 hud.unproject(pointer.set(Gdx.input.getX(), Gdx.input.getY()));
-                for (int i = 0; i < run.choices.size(); i++) {
-                    RogueRun.Upgrade upgrade = run.choices.get(i);
-                    upgradePanel(190 + i * 415, 285, 390, 280, upgrade.rarity, hit(190 + i * 415, 285, 390, 280));
-                }
-                rerollButton(hit(REROLL_X, REROLL_Y, REROLL_W, REROLL_H), run.canReroll());
+                RogueUpgradeOverlay.drawShapes(shapes, run, pointer.x, pointer.y);
             }
             else {
+                rect(0, 0, W, H, .005f, .012f, .035f, .88f);
                 if (run.state == RogueRun.State.PAUSED && showingPauseSettings) {
                     panel(190, 145, 1220, 600); panel(235, 180, 250, 52);
                 } else {
@@ -327,9 +305,12 @@ public final class RogueBattleScreen extends ScreenAdapter {
         if (run.state == RogueRun.State.PLAYING) {
             text(normal, "EXPEDITION  /  SECTOR " + run.sector(), 45, 858, CYAN);
             text(normal, clock() + "   |   " + run.kills + " ELIMINATED", 1140, 858, Color.WHITE);
-            text(small, "BARRAGE [" + key(GameSettings.KeyBinding.ABILITY) + "]  " + (run.abilityCooldown <= 0 ? "READY" : (int)Math.ceil(run.abilityCooldown) + "s"), 1140, 820, CYAN);
+            text(small, "BARRAGE SYSTEM", 1140, 820, CYAN);
             text(small, "RUN COINS  " + run.runCoins, 1140, 786, new Color(1f, .71f, .11f, 1f));
             text(small, "LV " + run.level + "    " + run.xp + " / " + run.xpNeeded() + " XP", 25, 105, Color.WHITE);
+            text(small, "ABILITY [" + key(GameSettings.KeyBinding.ABILITY) + "]", 1325, 142, CYAN);
+            text(normal, run.abilityCooldown <= 0f ? "READY" : String.format(java.util.Locale.ROOT, "COOLDOWN %.1fs", run.abilityCooldown),
+                1325, 112, run.abilityCooldown <= 0f ? Color.WHITE : CYAN);
             text(small, "Click / drag to aim   |   " + key(GameSettings.KeyBinding.SHOOT) + " fire   |   ESC pause", 670, 42, CYAN);
             text(small, "MOVE " + key(GameSettings.KeyBinding.MOVE_UP) + "/" + key(GameSettings.KeyBinding.MOVE_LEFT) + "/" + key(GameSettings.KeyBinding.MOVE_DOWN) + "/" + key(GameSettings.KeyBinding.MOVE_RIGHT), 25, 42, CYAN);
             boolean bossAlive = false;
@@ -343,24 +324,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
             if (!bossAlive) centered(small, "COMMANDER ARRIVES IN " + Math.max(0, (int)Math.ceil(RogueRun.BOSS_TIME - run.elapsed)) + "s", 750, CYAN);
             if (run.elapsed < 8) centered(normal, "Collect green crystals. Upgrade. Survive the commander.", 690, Color.WHITE);
         } else if (run.state == RogueRun.State.UPGRADE) {
-            centered(title, "CHOOSE YOUR UPGRADE", 690, CYAN);
-            centered(normal, "LEVEL " + run.level + "  /  Combat is paused", 620, Color.WHITE);
-            for (int i = 0; i < run.choices.size(); i++) {
-                RogueRun.Upgrade u = run.choices.get(i); float x = 215 + i * 415;
-                Color rarityColor = rarityColor(u.rarity);
-                text(small, "0" + (i + 1) + "  /  FLIGHT SYSTEM", x, 530, rarityColor);
-                text(normal, u.title.toUpperCase(), x, 476, Color.WHITE);
-                text(small, u.rarity.label, x, 443, rarityColor);
-                small.setColor(.7f, .8f, .88f, 1); small.draw(batch, u.description, x, 408, 340, Align.left, true);
-                String rankText = u == RogueRun.Upgrade.REPAIR ? "RESTORE 2 HEARTS" : u.limit == 1 ? "UNLOCK" : "RANK " + run.rank(u) + " -> " + (run.rank(u) + 1);
-                text(small, rankText, x, 334, rarityColor);
-                text(small, "CLICK TO EQUIP", x, 305, Color.WHITE);
-            }
-            Color gold = new Color(1f, .71f, .11f, 1f);
-            centered(normal, run.nextRerollCost() == 0 ? "REROLL - FREE" : "REROLL - " + run.nextRerollCost(), 238, run.canReroll() ? gold : new Color(.42f, .31f, .14f, 1f));
-            if (run.freeRerollsRemaining() > 0) centered(small, run.freeRerollsRemaining() + " FREE REROLL" + (run.freeRerollsRemaining() == 1 ? "" : "S"), 184, gold);
-            else if (!run.canReroll()) centered(small, "NOT ENOUGH RUN COINS", 184, new Color(.85f, .35f, .24f, 1f));
-            centered(small, "RUN COINS  " + run.runCoins, 152, gold);
+            RogueUpgradeOverlay.drawText(batch, small, normal, title, run);
         } else if (showingPauseSettings) {
             centered(title, "SETTINGS", 625, CYAN);
             centered(small, "Changes apply immediately to Normal, Training, and Expedition.", 585, Color.WHITE);
@@ -399,32 +363,11 @@ public final class RogueBattleScreen extends ScreenAdapter {
     private void panel(float x, float y, float w, float h) {
         rect(x, y, w, h, .04f, .12f, .2f, 1); rect(x, y + h - 3, w, 3, .35f, .88f, 1, 1);
     }
-    private void upgradePanel(float x, float y, float w, float h, RogueRun.Rarity rarity, boolean hover) {
-        Color color = rarityColor(rarity);
-        float glow = hover ? 1f : .72f;
-        rect(x, y, w, h, .04f, .12f, .2f, .98f);
-        rect(x, y + h - 4, w, 4, color.r, color.g, color.b, glow);
-        rect(x, y, 2, h, color.r, color.g, color.b, glow * .72f);
-        rect(x + w - 2, y, 2, h, color.r, color.g, color.b, glow * .72f);
-        if (rarity == RogueRun.Rarity.LEGENDARY) {
-            float pulse = .45f + .18f * (1f + sin(run.elapsed * 3f));
-            rect(x - 3, y - 3, w + 6, 2, color.r, color.g, color.b, pulse);
-            rect(x - 3, y + h + 1, w + 6, 2, color.r, color.g, color.b, pulse);
-        }
-    }
-    private void rerollButton(boolean hover, boolean enabled) {
-        float glow = enabled ? (hover ? 1f : .72f) : .3f;
-        rect(REROLL_X, REROLL_Y, REROLL_W, REROLL_H, .04f, .09f, .16f, .98f);
-        rect(REROLL_X, REROLL_Y + REROLL_H - 3, REROLL_W, 3, 1f, .71f, .11f, glow);
-        rect(REROLL_X, REROLL_Y, 2, REROLL_H, 1f, .71f, .11f, glow);
-        rect(REROLL_X + REROLL_W - 2, REROLL_Y, 2, REROLL_H, 1f, .71f, .11f, glow);
-    }
-    private Color rarityColor(RogueRun.Rarity rarity) { return new Color(rarity.r, rarity.g, rarity.b, 1f); }
     private void text(BitmapFont f, String s, float x, float y, Color color) { f.setColor(color); f.draw(batch, s, x, y); }
     private void centered(BitmapFont f, String s, float y, Color color) { f.setColor(color); f.draw(batch, s, 0, y, W, Align.center, false); }
     private static float sin(float x) { return (float)Math.sin(x); }
     @Override public void resize(int w, int h) { world.update(w, h, false); hud.update(w, h, true); }
     @Override public void pause() { run.pause(); accumulator = 0; }
     @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { bossWarning.dispose(); art.dispose(); pauseSettingsContent.disposeContent(); pauseSettingsStage.dispose(); pauseSettingsPixel.dispose(); heartPickupTexture.dispose(); shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
+    @Override public void dispose() { bossWarning.dispose(); projectileArt.dispose(); art.dispose(); pauseSettingsContent.disposeContent(); pauseSettingsStage.dispose(); pauseSettingsPixel.dispose(); heartPickupTexture.dispose(); shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
 }

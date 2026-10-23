@@ -56,6 +56,9 @@ public class TutorialPresentationLayer extends Group {
                 break;
             case EXPLAIN_TARGET:
                 showNarrative(tutorial, 405f, 220f, 790f, 220f, 395f, 214f, 810f, 275f, false); break;
+            case EXPLAIN_XP:
+            case EXPLAIN_RUN_COINS:
+                showNarrative(tutorial, 405f, 245f, 790f, 250f, 395f, 239f, 810f, 305f, false); break;
             case EXPLAIN_CHASERS:
             case EXPLAIN_SHOOTER:
                 showNarrative(tutorial, 405f, 280f, 790f, 220f, 395f, 274f, 810f, 275f, false); break;
@@ -72,6 +75,8 @@ public class TutorialPresentationLayer extends Group {
             case EXPLAIN_HEART_PICKUP:
                 showNarrative(tutorial, 405f, 245f, 790f, 270f, 395f, 239f, 810f, 325f, false);
                 spotlight.setFocus(18f, 808f, 170f, 72f, true); break;
+            case EXPLAIN_UPGRADE:
+                showNarrative(tutorial, 405f, 230f, 790f, 290f, 395f, 224f, 810f, 345f, false); break;
             case EXPLAIN_INVULNERABILITY:
                 // Keep the blinking player and its spotlight clear above this compact low panel.
                 showNarrative(tutorial, 450f, 95f, 700f, 240f, 440f, 90f, 720f, 225f, false); break;
@@ -80,7 +85,10 @@ public class TutorialPresentationLayer extends Group {
             case ACTIVE_AIMING:
                 clearContinueState(); hideNarrative(); spotlight.clearFocus(); callout.setVisible(false); break;
             case ACTIVE_TARGET:
+            case ACTIVE_REWARD_PICKUPS:
             case ACTIVE_CHASERS:
+            case ACTIVE_UPGRADE_SELECTION:
+            case ACTIVE_UPGRADE_TEST:
             case ACTIVE_SHOOTER:
             case ACTIVE_HEART_PICKUP:
             case ACTIVE_ABILITY:
@@ -98,6 +106,10 @@ public class TutorialPresentationLayer extends Group {
     /** Focuses a real world-space pickup after the Battle Screen projects it into HUD-stage coordinates. */
     public void setPickupFocus(float x, float y, float width, float height) {
         if (lastPhase == TutorialController.Phase.EXPLAIN_ITEM_DROP) spotlight.setFocus(x, y, width, height, false);
+    }
+    public void setProgressionHudFocus(float x, float y, float width, float height) {
+        if (lastPhase == TutorialController.Phase.EXPLAIN_XP || lastPhase == TutorialController.Phase.EXPLAIN_RUN_COINS)
+            spotlight.setFocus(x, y, width, height, false);
     }
     /** The ability key guide illuminates itself; the Spotlight supplies the second simultaneous focus on the HUD meter. */
     public void setAbilityHudFocus(float x, float y, float width, float height) {
@@ -119,7 +131,7 @@ public class TutorialPresentationLayer extends Group {
         if (y < edgeMargin) y = Math.min(getHeight() - calloutHeight - edgeMargin, targetY + verticalOffset);
         showCallout("CLICK HERE", x, y, calloutWidth);
     }
-    public boolean isBlockingGameplay() { return lastPhase != null && lastPhase != TutorialController.Phase.ACTIVE_MOVEMENT && lastPhase != TutorialController.Phase.ACTIVE_AIMING && lastPhase != TutorialController.Phase.ACTIVE_TARGET && lastPhase != TutorialController.Phase.ACTIVE_CHASERS && lastPhase != TutorialController.Phase.ACTIVE_SHOOTER && lastPhase != TutorialController.Phase.ACTIVE_HEART_PICKUP && lastPhase != TutorialController.Phase.ABILITY_WARNING && lastPhase != TutorialController.Phase.ABILITY_WAVE_APPROACH && lastPhase != TutorialController.Phase.ACTIVE_ABILITY && lastPhase != TutorialController.Phase.ABILITY_RESOLVING && lastPhase != TutorialController.Phase.COMPLETE; }
+    public boolean isBlockingGameplay() { return lastPhase != null && lastPhase != TutorialController.Phase.ACTIVE_MOVEMENT && lastPhase != TutorialController.Phase.ACTIVE_AIMING && lastPhase != TutorialController.Phase.ACTIVE_TARGET && lastPhase != TutorialController.Phase.ACTIVE_REWARD_PICKUPS && lastPhase != TutorialController.Phase.ACTIVE_CHASERS && lastPhase != TutorialController.Phase.ACTIVE_UPGRADE_SELECTION && lastPhase != TutorialController.Phase.ACTIVE_UPGRADE_TEST && lastPhase != TutorialController.Phase.ACTIVE_SHOOTER && lastPhase != TutorialController.Phase.ACTIVE_HEART_PICKUP && lastPhase != TutorialController.Phase.ABILITY_WARNING && lastPhase != TutorialController.Phase.ABILITY_WAVE_APPROACH && lastPhase != TutorialController.Phase.ACTIVE_ABILITY && lastPhase != TutorialController.Phase.ABILITY_RESOLVING && lastPhase != TutorialController.Phase.COMPLETE; }
     public boolean canContinue() { return awaitingContinue; }
     /**
      * First-stage narration interaction: reveal text only. Continue remains unavailable until
@@ -179,12 +191,15 @@ public class TutorialPresentationLayer extends Group {
             || phase == TutorialController.Phase.EXPLAIN_MOVEMENT
             || phase == TutorialController.Phase.EXPLAIN_AIMING
             || phase == TutorialController.Phase.EXPLAIN_TARGET
+            || phase == TutorialController.Phase.EXPLAIN_XP
+            || phase == TutorialController.Phase.EXPLAIN_RUN_COINS
             || phase == TutorialController.Phase.EXPLAIN_CHASERS
             || phase == TutorialController.Phase.EXPLAIN_SHOOTER
             || phase == TutorialController.Phase.EXPLAIN_HEALTH
             || phase == TutorialController.Phase.EXPLAIN_INVULNERABILITY
             || phase == TutorialController.Phase.EXPLAIN_ITEM_DROP
             || phase == TutorialController.Phase.EXPLAIN_HEART_PICKUP
+            || phase == TutorialController.Phase.EXPLAIN_UPGRADE
             || phase == TutorialController.Phase.EXPLAIN_ABILITY
             || phase == TutorialController.Phase.EXPLAIN_ABILITY_COOLDOWN;
     }

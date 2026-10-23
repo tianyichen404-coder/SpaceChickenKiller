@@ -13,6 +13,14 @@ final class NormalCharacterArt {
     /** Shared source component used by Normal Level and the CRIMSON menu preview. */
     static final String CRIMSON_ROCKET_PATH = "art/player/crimson/crimson-rocket.png";
     static final String CRIMSON_MUZZLE_FLASH_PATH = "art/player/crimson/crimson-master-piskel-muzzle-flash.png";
+    /**
+     * Derived runtime strips retain the approved bank hull pixels while replacing only their
+     * lower thruster band with the author-provided two-frame flame animation. Originals stay
+     * untouched for artist rollback.
+     */
+    static final String CRIMSON_THRUSTER_FLAME_PATH = "art/player/crimson/crimson-thruster-flame.png";
+    static final String CRIMSON_BANK_LEFT_RUNTIME_PATH = "art/player/crimson/crimson-bank_left-runtime.png";
+    static final String CRIMSON_BANK_RIGHT_RUNTIME_PATH = "art/player/crimson/crimson-bank_right-runtime.png";
     static final int CRIMSON_ROCKET_SOURCE_X = 468, CRIMSON_ROCKET_SOURCE_Y = 162;
     static final int CRIMSON_ROCKET_SOURCE_WIDTH = 316, CRIMSON_ROCKET_SOURCE_HEIGHT = 790;
 
@@ -38,8 +46,8 @@ final class NormalCharacterArt {
             case CRIMSON:
                 return new NormalCharacterArt(
                     "art/player/crimson/crimson-master-piskel-idle (2).png",
-                    "art/player/crimson/crimson-bank_left.png",
-                    "art/player/crimson/crimson-bank_right.png",
+                    CRIMSON_BANK_LEFT_RUNTIME_PATH,
+                    CRIMSON_BANK_RIGHT_RUNTIME_PATH,
                     "art/player/crimson/crimson-hit.png",
                     "art/player/crimson/crimson-destroy.png",
                     null, 0f, 2);

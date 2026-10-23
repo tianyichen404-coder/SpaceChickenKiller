@@ -26,6 +26,7 @@ final class CharacterRoster extends Actor {
     private static final float PREVIEW_X = (CARD_WIDTH - PREVIEW_WIDTH) / 2f, PREVIEW_Y = 75f;
     private static final float DEFAULT_HOVER_SCALE = 1.035f, LOCKED_HOVER_SCALE = 1.03f;
     private static final float DEFAULT_PREVIEW_FIRE_INTERVAL = .18f, PREVIEW_BOLT_SPEED = 265f;
+    static final String PIXEL_PREVIEW_BOLT_PATH = GameplayProjectileArt.PIXEL_BOLT_PATH;
     static final int CRIMSON_PREVIEW_ROCKETS_PER_VOLLEY = 2;
     static final float CRIMSON_PREVIEW_ROCKET_SPEED = 190f;
     private static final float CRIMSON_PREVIEW_ROCKET_HEIGHT = 38f;
@@ -47,8 +48,9 @@ final class CharacterRoster extends Actor {
     CharacterRoster(MenuHubScreen hub, Texture defaultIdleTexture, Texture defaultShootTexture,
                     Animation<TextureRegion> defaultIdle, Animation<TextureRegion> defaultShoot) {
         this.hub = hub;
+        Texture pixelBolt = pixelTexture(PIXEL_PREVIEW_BOLT_PATH); ownedTextures.add(pixelBolt);
         this.defaultArt = new PreviewArt(defaultIdleTexture, defaultShootTexture, defaultIdle, defaultShoot,
-            null, null, DEFAULT_PREVIEW_FIRE_INTERVAL, PREVIEW_BOLT_SPEED, false, true);
+            null, null, travelAnimation(pixelBolt), DEFAULT_PREVIEW_FIRE_INTERVAL, PREVIEW_BOLT_SPEED, false, true);
         slots = new Slot[] {
             new Slot(NormalCharacter.DEFAULT, defaultArt),
             new Slot(NormalCharacter.CRIMSON, loadCrimson()),
@@ -131,7 +133,7 @@ final class CharacterRoster extends Actor {
             NormalCharacterArt.CRIMSON_ROCKET_SOURCE_Y, NormalCharacterArt.CRIMSON_ROCKET_SOURCE_WIDTH,
             NormalCharacterArt.CRIMSON_ROCKET_SOURCE_HEIGHT);
         return new PreviewArt(idle, null, idleAnimation, null, rocketRegion, new TextureRegion(muzzleFlash),
-            NormalCharacterArt.CRIMSON_PREVIEW_FIRE_INTERVAL, CRIMSON_PREVIEW_ROCKET_SPEED, true, false);
+            null, NormalCharacterArt.CRIMSON_PREVIEW_FIRE_INTERVAL, CRIMSON_PREVIEW_ROCKET_SPEED, true, false);
     }
     private Texture pixelTexture(String path) {
         Texture texture = new Texture(Gdx.files.internal(path), false);
@@ -143,6 +145,15 @@ final class CharacterRoster extends Actor {
             throw new IllegalArgumentException("Unexpected character preview sheet dimensions");
         TextureRegion[] frames = TextureRegion.split(texture, 40, 48)[0];
         Animation<TextureRegion> animation = new Animation<>(frameDuration, frames);
+        animation.setPlayMode(Animation.PlayMode.LOOP);
+        return animation;
+    }
+    private Animation<TextureRegion> travelAnimation(Texture texture) {
+        if (texture.getWidth() != GameplayProjectileArt.FRAME_WIDTH * GameplayProjectileArt.FRAME_COUNT
+                || texture.getHeight() != GameplayProjectileArt.FRAME_HEIGHT)
+            throw new IllegalArgumentException("Unexpected Pixel preview projectile dimensions");
+        Animation<TextureRegion> animation = new Animation<>(GameplayProjectileArt.FRAME_DURATION,
+            TextureRegion.split(texture, GameplayProjectileArt.FRAME_WIDTH, GameplayProjectileArt.FRAME_HEIGHT)[0]);
         animation.setPlayMode(Animation.PlayMode.LOOP);
         return animation;
     }
@@ -169,7 +180,7 @@ final class CharacterRoster extends Actor {
             shootTime += delta; muzzleFlashRemaining = Math.max(0f, muzzleFlashRemaining - delta);
             for (int volleys = volleyCadence.poll(delta, true); volleys > 0; volleys--) launchPreviewVolley();
             for (Iterator<PreviewProjectile> it = projectiles.iterator(); it.hasNext();) {
-                PreviewProjectile projectile = it.next(); projectile.y += art.projectileSpeed * delta;
+                PreviewProjectile projectile = it.next(); projectile.age += delta; projectile.y += art.projectileSpeed * delta;
                 float topPadding = projectile.rocket ? CRIMSON_PREVIEW_ROCKET_HEIGHT / 2f : 18f;
                 if (projectile.y + topPadding > CARD_HEIGHT - 15f) it.remove();
             }
@@ -231,8 +242,11 @@ final class CharacterRoster extends Actor {
                         py - CRIMSON_PREVIEW_ROCKET_HEIGHT * scale / 2f,
                         CRIMSON_PREVIEW_ROCKET_WIDTH * scale, CRIMSON_PREVIEW_ROCKET_HEIGHT * scale);
                 } else {
-                    batch.setColor(.12f, .82f, 1f, .22f * alpha); batch.draw(hub.pixelTexture(), px - 5f * scale, py - 8f * scale, 10f * scale, 26f * scale);
-                    batch.setColor(.72f, 1f, 1f, alpha); batch.draw(hub.pixelTexture(), px - 1.5f * scale, py - 5f * scale, 3f * scale, 20f * scale);
+                    float boltWidth = GameplayProjectileArt.FRAME_WIDTH * scale;
+                    float boltHeight = GameplayProjectileArt.FRAME_HEIGHT * scale;
+                    batch.setColor(1f, 1f, 1f, alpha);
+                    batch.draw(art.pixelBoltTravel.getKeyFrame(projectile.age), px - boltWidth / 2f, py - boltHeight / 2f,
+                        boltWidth, boltHeight);
                 }
             }
         }
@@ -240,11 +254,12 @@ final class CharacterRoster extends Actor {
     private void centered(Batch batch, com.badlogic.gdx.graphics.g2d.BitmapFont font, String text, Color color, float x, float y, float width, float alpha) { font.setColor(color.r, color.g, color.b, color.a * alpha); font.draw(batch, text, x, y + font.getCapHeight(), width, Align.center, false); }
     private static final class PreviewArt {
         final Texture idleTexture, shootTexture; final Animation<TextureRegion> idleAnimation, shootAnimation;
-        final TextureRegion rocketRegion, muzzleFlashRegion; final float fireInterval, projectileSpeed; final boolean rocketPreview, continuousShootOnHover, fireImmediately;
+        final TextureRegion rocketRegion, muzzleFlashRegion; final Animation<TextureRegion> pixelBoltTravel; final float fireInterval, projectileSpeed; final boolean rocketPreview, continuousShootOnHover, fireImmediately;
         PreviewArt(Texture idleTexture, Texture shootTexture, Animation<TextureRegion> idleAnimation, Animation<TextureRegion> shootAnimation,
-                   TextureRegion rocketRegion, TextureRegion muzzleFlashRegion, float fireInterval, float projectileSpeed, boolean rocketPreview, boolean continuousShootOnHover) {
+                   TextureRegion rocketRegion, TextureRegion muzzleFlashRegion, Animation<TextureRegion> pixelBoltTravel,
+                   float fireInterval, float projectileSpeed, boolean rocketPreview, boolean continuousShootOnHover) {
             this.idleTexture = idleTexture; this.shootTexture = shootTexture; this.idleAnimation = idleAnimation; this.shootAnimation = shootAnimation;
-            this.rocketRegion = rocketRegion; this.muzzleFlashRegion = muzzleFlashRegion; this.fireInterval = fireInterval; this.projectileSpeed = projectileSpeed; this.rocketPreview = rocketPreview;
+            this.rocketRegion = rocketRegion; this.muzzleFlashRegion = muzzleFlashRegion; this.pixelBoltTravel = pixelBoltTravel; this.fireInterval = fireInterval; this.projectileSpeed = projectileSpeed; this.rocketPreview = rocketPreview;
             this.continuousShootOnHover = continuousShootOnHover; this.fireImmediately = !rocketPreview;
         }
     }
@@ -264,5 +279,5 @@ final class CharacterRoster extends Actor {
         }
         void reset() { hovering = false; remaining = 0f; }
     }
-    private static final class PreviewProjectile { final float x; float y; final boolean rocket; PreviewProjectile(float x, float y, boolean rocket) { this.x = x; this.y = y; this.rocket = rocket; } }
+    private static final class PreviewProjectile { final float x; float y, age; final boolean rocket; PreviewProjectile(float x, float y, boolean rocket) { this.x = x; this.y = y; this.rocket = rocket; } }
 }

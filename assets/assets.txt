@@ -1,10 +1,13 @@
+art/player/crimson/crimson-bank_left-runtime.png
 art/player/crimson/crimson-bank_left.png
+art/player/crimson/crimson-bank_right-runtime.png
 art/player/crimson/crimson-bank_right.png
 art/player/crimson/crimson-destroy.png
 art/player/crimson/crimson-hit.png
 art/player/crimson/crimson-master-piskel-idle (2).png
 art/player/crimson/crimson-master-piskel-muzzle-flash.png
 art/player/crimson/crimson-rocket.png
+art/player/crimson/crimson-thruster-flame.png
 art/player/pixel/player-bank_left.png
 art/player/pixel/player-bank_right.png
 art/player/pixel/player-destroy.png
@@ -19,6 +22,8 @@ art/v0.3.0/chicken-tank.png
 art/v0.3.0/expedition-nebula.jpg
 art/v0.3.0/player.png
 libgdx.png
+projectiles/enemy/enemy_egg-travel.png
+projectiles/player/pixel/player_bolt-travel.png
 ui/buttons/back_hover.png
 ui/buttons/back_normal.png
 ui/buttons/back_pressed.png

@@ -25,6 +25,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
     private final Main game;
     private final GameSettings settings;
     private final NormalLevelArt art;
+    private final GameplayProjectileArt projectileArt = new GameplayProjectileArt();
     private final SpriteBatch batch = new SpriteBatch();
     private final ShapeRenderer shapes = new ShapeRenderer();
     private final BossWarningOverlay bossWarning = new BossWarningOverlay();
@@ -104,7 +105,12 @@ public final class NormalLevelScreen extends ScreenAdapter {
         batch.begin();
         for (NormalLevelController.Heart heart : controller.hearts) art.heart(batch, heart);
         for (NormalEnemy enemy : controller.enemies) art.enemy(batch, enemy, settings.isDamageFlashEnabled());
-        for (NormalProjectile projectile : controller.projectiles) art.crimsonRocket(batch, projectile);
+        for (NormalProjectile projectile : controller.projectiles) {
+            if (projectile.hostile) projectileArt.drawEnemyProjectile(batch, projectile.x, projectile.y, controller.elapsed);
+            else if (!projectile.ability && !projectile.crimsonRocket())
+                projectileArt.drawFriendlyProjectile(batch, projectile.x, projectile.y, projectile.vx, projectile.vy, controller.elapsed);
+            else art.crimsonRocket(batch, projectile);
+        }
         if (!playerDestroying() || destroyAnimationTime < art.destroyDuration())
             art.player(batch, controller, horizontalMovement, hitAnimationTime, destroyAnimationTime);
         batch.end();
@@ -138,16 +144,12 @@ public final class NormalLevelScreen extends ScreenAdapter {
             shapes.rect(smoke.x - 3, smoke.y - 3, 6, 6);
         }
         for (NormalProjectile p : controller.projectiles) {
-            if (p.hostile) {
-                GameplayProjectileArt.drawEnemyProjectile(shapes, p.x, p.y, p.radius);
+            if (p.hostile || (!p.ability && !p.crimsonRocket())) {
+                // Texture-backed projectile materials render during the SpriteBatch pass.
             } else if (p.ability) {
                 shapes.setColor(.28f, .88f, 1, .8f); shapes.circle(p.x, p.y, 5, 10);
             } else if (p.crimsonRocket()) {
                 // Texture-backed missile is rendered during the SpriteBatch pass; smoke remains above.
-            } else {
-                // Keep Normal Level's established forward-bolt presentation; Training uses the expedition trail material.
-                shapes.setColor(.15f, .8f, 1f, .23f); shapes.rect(p.x - 6f, p.y - 15f, 12f, 32f);
-                shapes.setColor(.55f, .98f, 1f, 1f); shapes.rect(p.x - 2f, p.y - 12f, 4f, 26f);
             }
         }
         for (NormalLevelController.Effect e : controller.effects) {
@@ -266,5 +268,5 @@ public final class NormalLevelScreen extends ScreenAdapter {
     }
     private void restart() { navigating = true; Gdx.app.postRunnable(() -> game.setScreen(new NormalLevelScreen(game, controller.level))); }
     private void returnToLevels() { navigating = true; Gdx.app.postRunnable(() -> game.setScreen(MenuHubScreen.atLevelSelect(game))); }
-    @Override public void dispose() { bossWarning.dispose(); art.dispose(); batch.dispose(); shapes.dispose(); titleFont.dispose(); bodyFont.dispose(); smallFont.dispose(); }
+    @Override public void dispose() { bossWarning.dispose(); projectileArt.dispose(); art.dispose(); batch.dispose(); shapes.dispose(); titleFont.dispose(); bodyFont.dispose(); smallFont.dispose(); }
 }

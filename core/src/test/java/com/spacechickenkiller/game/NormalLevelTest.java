@@ -23,6 +23,11 @@ public final class NormalLevelTest {
             "CRIMSON Normal Level and roster resolve the new authoritative idle path");
         require(crimson.idleFrameCount == 2 && NormalCharacterArt.IDLE_FRAME_DURATION == .085f,
             "CRIMSON idle contract is exactly two 40x48 frames at 85ms");
+        require(crimson.leftPath.equals(NormalCharacterArt.CRIMSON_BANK_LEFT_RUNTIME_PATH)
+                && crimson.rightPath.equals(NormalCharacterArt.CRIMSON_BANK_RIGHT_RUNTIME_PATH)
+                && NormalCharacterArt.CRIMSON_THRUSTER_FLAME_PATH.equals(
+                    "art/player/crimson/crimson-thruster-flame.png"),
+            "CRIMSON Normal and Roguelike share derived bank strips with the approved flame source");
         require(NormalCharacterArt.CRIMSON_PREVIEW_FIRE_INTERVAL == 2f,
             "CRIMSON Character Select preview keeps the authored two-second cadence");
         require(CharacterRoster.CRIMSON_PREVIEW_ROCKETS_PER_VOLLEY == 2,
@@ -45,6 +50,8 @@ public final class NormalLevelTest {
             "DEFAULT hover-preview's existing immediate cadence behavior remains unchanged");
         require(NormalCharacterArt.CRIMSON_ROCKET_PATH.equals("art/player/crimson/crimson-rocket.png"),
             "CRIMSON Character Select preview uses the shared rocket artwork path");
+        require(CharacterRoster.PIXEL_PREVIEW_BOLT_PATH.equals(GameplayProjectileArt.PIXEL_BOLT_PATH),
+            "Pixel Character Select preview shares the gameplay projectile asset contract");
         require(NormalCharacterArt.CRIMSON_MUZZLE_FLASH_PATH.equals("art/player/crimson/crimson-master-piskel-muzzle-flash.png")
                 && NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION == .10f,
             "CRIMSON uses the authored short muzzle-flash overlay contract");

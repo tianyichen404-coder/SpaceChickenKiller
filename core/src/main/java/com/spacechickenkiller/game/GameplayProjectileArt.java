@@ -1,38 +1,69 @@
 package com.spacechickenkiller.game;
 
-import com.badlogic.gdx.graphics.glutils.ShapeRenderer;
+import com.badlogic.gdx.Gdx;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.Animation;
+import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.g2d.TextureRegion;
+import com.badlogic.gdx.math.MathUtils;
+import com.badlogic.gdx.utils.Disposable;
 
-/** Shared expedition-style projectile material for Training and other directional combat previews. */
-final class GameplayProjectileArt {
-    static final float FRIENDLY_TRAIL_LENGTH = 12f;
-    static final float FRIENDLY_TRAIL_WIDTH = 3f;
+/** Shared texture-backed materials for the DEFAULT bolt and regular hostile projectile. */
+final class GameplayProjectileArt implements Disposable {
+    static final String PIXEL_BOLT_PATH = "projectiles/player/pixel/player_bolt-travel.png";
+    static final String ENEMY_EGG_PATH = "projectiles/enemy/enemy_egg-travel.png";
+    static final int FRAME_WIDTH = 16, FRAME_HEIGHT = 24, FRAME_COUNT = 4;
+    static final float FRAME_DURATION = .075f;
 
-    private GameplayProjectileArt() { }
+    private final Texture playerBoltTexture;
+    private final Texture enemyEggTexture;
+    private final Animation<TextureRegion> playerBolt;
+    private final Animation<TextureRegion> enemyEgg;
 
-    /** Matches the Roguelike friendly shot: glow, velocity-aligned trail, then a bright core. */
-    static void drawFriendlyProjectile(ShapeRenderer shapes, float x, float y, float velocityX, float velocityY) {
-        shapes.setColor(.15f, .8f, 1f, .24f); shapes.circle(x, y, 8f, 12);
-        float length = (float)Math.sqrt(velocityX * velocityX + velocityY * velocityY);
-        if (length > 0f) {
-            shapes.setColor(.18f, .84f, 1f, 1f);
-            shapes.rectLine(trailStartX(x, velocityX, length), trailStartY(y, velocityY, length),
-                x, y, FRIENDLY_TRAIL_WIDTH);
-        }
-        shapes.setColor(.83f, .97f, 1f, 1f); shapes.circle(x, y, 3f, 8);
+    GameplayProjectileArt() {
+        playerBoltTexture = pixelTexture(PIXEL_BOLT_PATH);
+        enemyEggTexture = pixelTexture(ENEMY_EGG_PATH);
+        playerBolt = travelAnimation(playerBoltTexture, PIXEL_BOLT_PATH);
+        enemyEgg = travelAnimation(enemyEggTexture, ENEMY_EGG_PATH);
     }
 
-    static float trailStartX(float x, float velocityX, float velocityLength) {
-        return velocityLength > 0f ? x - velocityX / velocityLength * FRIENDLY_TRAIL_LENGTH : x;
+    /** DEFAULT/Roguelike shots retain their existing velocity-driven facing. */
+    void drawFriendlyProjectile(SpriteBatch batch, float x, float y, float velocityX, float velocityY, float elapsed) {
+        drawCentered(batch, playerBolt.getKeyFrame(elapsed), x, y, rotationForVelocity(velocityX, velocityY));
     }
 
-    static float trailStartY(float y, float velocityY, float velocityLength) {
-        return velocityLength > 0f ? y - velocityY / velocityLength * FRIENDLY_TRAIL_LENGTH : y;
+    static float rotationForVelocity(float velocityX, float velocityY) {
+        return velocityX == 0f && velocityY == 0f ? 0f
+            : MathUtils.atan2(velocityY, velocityX) * MathUtils.radiansToDegrees - 90f;
     }
 
-    /** Hostile expedition shots are radial glow cores in the current game style. */
-    static void drawEnemyProjectile(ShapeRenderer shapes, float x, float y, float radius) {
-        shapes.setColor(1f, .32f, .12f, .25f); shapes.circle(x, y, 12, 12);
-        shapes.setColor(1f, .67f, .3f, 1f); shapes.circle(x, y, radius, 12);
-        shapes.setColor(1f, .95f, .72f, 1f); shapes.circle(x, y, Math.min(3f, radius), 8);
+    /** Existing hostile shots had no rotation presentation, so the egg sheet stays upright. */
+    void drawEnemyProjectile(SpriteBatch batch, float x, float y, float elapsed) {
+        drawCentered(batch, enemyEgg.getKeyFrame(elapsed), x, y, 0f);
+    }
+
+    private static Texture pixelTexture(String path) {
+        Texture texture = new Texture(Gdx.files.internal(path), false);
+        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        return texture;
+    }
+
+    private static Animation<TextureRegion> travelAnimation(Texture texture, String path) {
+        if (texture.getWidth() != FRAME_WIDTH * FRAME_COUNT || texture.getHeight() != FRAME_HEIGHT)
+            throw new IllegalArgumentException("Unexpected projectile travel sheet dimensions: " + path);
+        Animation<TextureRegion> animation = new Animation<>(FRAME_DURATION,
+            TextureRegion.split(texture, FRAME_WIDTH, FRAME_HEIGHT)[0]);
+        animation.setPlayMode(Animation.PlayMode.LOOP);
+        return animation;
+    }
+
+    private static void drawCentered(SpriteBatch batch, TextureRegion frame, float x, float y, float rotationDegrees) {
+        batch.draw(frame, x - FRAME_WIDTH / 2f, y - FRAME_HEIGHT / 2f,
+            FRAME_WIDTH / 2f, FRAME_HEIGHT / 2f, FRAME_WIDTH, FRAME_HEIGHT, 1f, 1f, rotationDegrees);
+    }
+
+    @Override public void dispose() {
+        playerBoltTexture.dispose();
+        enemyEggTexture.dispose();
     }
 }

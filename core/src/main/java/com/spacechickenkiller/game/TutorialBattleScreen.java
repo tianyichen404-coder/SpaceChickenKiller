@@ -40,18 +40,15 @@ public class TutorialBattleScreen implements Screen {
     private static final boolean DEBUG_TUTORIAL_SKIP = true;
     public static final float WORLD_WIDTH = RogueRun.ARENA_W, WORLD_HEIGHT = RogueRun.ARENA_H;
     private static final float PLAYER_RADIUS = 28f;
-    /** The DEFAULT render is 80x96 and faces up; shots begin just beyond its rotated nose. */
-    static final float PLAYER_MUZZLE_DISTANCE = NormalLevelArt.PLAYER_RENDER_HEIGHT * .5f + 8f;
-    private static final float PLAYER_SPEED = 520f;
-    private static final float FIRE_INTERVAL = .15f;
+    /** Training shares Roguelike's aim-rotated DEFAULT wing hardpoints. */
+    static final float PLAYER_LEFT_WING_MUZZLE_X_OFFSET = NormalLevelController.PLAYER_LEFT_WING_MUZZLE_X_OFFSET;
+    static final float PLAYER_RIGHT_WING_MUZZLE_X_OFFSET = NormalLevelController.PLAYER_RIGHT_WING_MUZZLE_X_OFFSET;
+    static final float PLAYER_WING_MUZZLE_Y_OFFSET = NormalLevelController.PLAYER_WING_MUZZLE_Y_OFFSET;
     /** Presentation only; the tutorial's scripted weapon gate remains authoritative. */
     private static final float DEFAULT_WEAPON_VISUAL_DURATION = .15f;
-    private static final float BULLET_SPEED = 1200f;
-    private static final float BULLET_LIFETIME = 3f;
-    private static final float ABILITY_COOLDOWN = 30f;
     /** Shared text/spotlight rectangle for the compact bottom-right Ability status. */
-    private static final float ABILITY_HUD_X = 1462f, ABILITY_HUD_Y = 52f;
-    private static final float ABILITY_HUD_WIDTH = 96f, ABILITY_HUD_HEIGHT = 76f;
+    private static final float ABILITY_HUD_X = 1325f, ABILITY_HUD_Y = 92f;
+    private static final float ABILITY_HUD_WIDTH = 230f, ABILITY_HUD_HEIGHT = 76f;
     private static final float PLAYER_INVULNERABILITY_DURATION = 1.5f;
     private static final float PLAYER_BLINK_INTERVAL = .12f;
     private static final float CHASER_SPEED = 185f, CHASER_RADIUS = 30f;
@@ -59,18 +56,22 @@ public class TutorialBattleScreen implements Screen {
     private static final float SHOOTER_SPEED = 125f, SHOOTER_RADIUS = 34f;
     private static final int SHOOTER_HEALTH = 8;
     /** The health-tutorial Shooter matches the player's projectile cadence. */
-    private static final float SHOOTER_FIRE_INTERVAL = FIRE_INTERVAL, ENEMY_PROJECTILE_SPEED = BULLET_SPEED, ENEMY_PROJECTILE_LIFETIME = 5f, ENEMY_PROJECTILE_RADIUS = 9f;
+    private static final float SHOOTER_FIRE_INTERVAL = .15f, ENEMY_PROJECTILE_SPEED = 1200f,
+        ENEMY_PROJECTILE_LIFETIME = 5f, ENEMY_PROJECTILE_RADIUS = 9f;
     private static final float ABILITY_WAVE_VIEW_HALF_DIAGONAL = (float)Math.sqrt((WIDTH * .5f) * (WIDTH * .5f) + (HEIGHT * .5f) * (HEIGHT * .5f));
     private static final float ABILITY_WAVE_OFFSCREEN_MARGIN = 180f, ABILITY_WAVE_RADIUS_VARIATION = 36f, ABILITY_ENEMY_SPEED = 250f, ABILITY_ENEMY_RADIUS = 24f, ABILITY_WAVE_FADE_IN = .9f;
     private final Main game;
     private final GameSettings settings;
     private final PlayerProgress progress;
+    /** Fresh per screen: no tutorial XP, Run Coins, rerolls, or upgrades can leak into a real expedition. */
+    private final TrainingRogueProgression rogueProgression = new TrainingRogueProgression();
     private final OrthographicCamera worldCamera = new OrthographicCamera();
     private final FitViewport worldViewport = new FitViewport(WIDTH, HEIGHT, worldCamera);
     private final ShapeRenderer shapes = new ShapeRenderer();
     /** Training resolves the current shared DEFAULT visuals locally; roster selection is intentionally ignored. */
     private final SpriteBatch shipBatch = new SpriteBatch();
     private final TrainingVisualArt trainingArt = new TrainingVisualArt();
+    private final GameplayProjectileArt projectileArt = new GameplayProjectileArt();
     private final Stage hudStage = new Stage(new FitViewport(WIDTH, HEIGHT));
     private final Stage pauseStage = new Stage(new FitViewport(WIDTH, HEIGHT));
     private final Vector2 playerPosition = new Vector2();
@@ -85,6 +86,9 @@ public class TutorialBattleScreen implements Screen {
     private final Vector3 mouseWorld = new Vector3();
     private final BitmapFont hudFont;
     private final BitmapFont hudSmallFont;
+    private final BitmapFont upgradeSmallFont;
+    private final BitmapFont upgradeNormalFont;
+    private final BitmapFont upgradeTitleFont;
     private final Label coinsLabel;
     private final Label abilityLabel;
     private final Texture heartFull;
@@ -92,6 +96,7 @@ public class TutorialBattleScreen implements Screen {
     /** Shared world pickup art; collision remains owned by HeartPickup.RADIUS. */
     private final Texture heartPickupTexture;
     private final Actor heartsHud;
+    private final Actor progressionHud;
     private final TutorialController tutorial;
     private final TutorialObjectivePanel objectivePanel;
     private final MovementTutorialOverlay movementOverlay;
@@ -146,15 +151,20 @@ public class TutorialBattleScreen implements Screen {
         radialBarrage.reset();
         hudFont = font("ui/fonts/menu.ttf", 26);
         hudSmallFont = font("ui/fonts/hud.ttf", 21);
+        upgradeSmallFont = GameFonts.system(22);
+        upgradeNormalFont = GameFonts.system(29);
+        upgradeTitleFont = GameFonts.system(56);
         heartFull = new Texture(Gdx.files.internal("ui/hud/heart_full.png"));
         heartEmpty = new Texture(Gdx.files.internal("ui/hud/heart_empty.png"));
         heartPickupTexture = new Texture(Gdx.files.internal("art/shared/pickups/heart_pickup.png"), true);
         heartPickupTexture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
         heartsHud = new HeartHud();
-        coinsLabel = label("COINS\n0", hudFont, 1320f, 820f, 235f, Align.right);
+        progressionHud = new ProgressionHud();
+        coinsLabel = label("RUN COINS\n0", hudFont, 1320f, 820f, 235f, Align.right);
         abilityLabel = label("ABILITY\nREADY", hudSmallFont, ABILITY_HUD_X, ABILITY_HUD_Y, ABILITY_HUD_WIDTH, Align.center);
         // The shared status rectangle is taller than label(...)'s generic 70px HUD-label height.
         abilityLabel.setBounds(ABILITY_HUD_X, ABILITY_HUD_Y, ABILITY_HUD_WIDTH, ABILITY_HUD_HEIGHT);
+        hudStage.addActor(progressionHud);
         hudStage.addActor(heartsHud);
         hudStage.addActor(coinsLabel);
         hudStage.addActor(abilityLabel);
@@ -200,6 +210,15 @@ public class TutorialBattleScreen implements Screen {
                     return true;
                 }
                 if (paused) return true;
+                if (tutorial.isUpgradeSelectionActive()) {
+                    hudPointer.set(screenX, screenY); hudStage.screenToStageCoordinates(hudPointer);
+                    if (RogueUpgradeOverlay.rerollAt(hudPointer.x, hudPointer.y)) rogueProgression.reroll();
+                    else {
+                        int choice = RogueUpgradeOverlay.choiceAt(hudPointer.x, hudPointer.y, rogueProgression.run().choices.size());
+                        if (choice >= 0 && rogueProgression.choose(choice) != null) tutorial.reportUpgradeSelected();
+                    }
+                    return true;
+                }
                 // Narration uses a deliberate two-click flow: reveal text first, then Continue later.
                 if (tutorialPresentation.finishNarrationImmediately()) return true;
                 if (tutorial.isAimTrainingActive()) {
@@ -253,6 +272,7 @@ public class TutorialBattleScreen implements Screen {
         hudStage.act(delta);
         if (!paused && tutorialPresentation.consumeAutoContinue()) tutorial.continuePresentation();
         hudStage.draw();
+        renderUpgradeOverlay();
         pauseStage.act(delta);
         pauseStage.draw();
     }
@@ -471,6 +491,7 @@ public class TutorialBattleScreen implements Screen {
         }
         if (tutorial.consumeTargetSpawnRequest()) spawnStaticWeaponsTrainingTarget();
         if (tutorial.consumeChaserSpawnRequest()) spawnChasers();
+        if (tutorial.consumeUpgradeTestSpawnRequest()) spawnUpgradeTestWave();
         if (tutorial.consumeShooterSpawnRequest()) spawnShooter();
         if (tutorial.consumeHeartPickupSpawnRequest()) spawnHeartPickup(heartPickupDropPosition.x, heartPickupDropPosition.y);
         if (tutorial.consumeAbilityWaveSpawnRequest()) {
@@ -497,6 +518,11 @@ public class TutorialBattleScreen implements Screen {
             updateFiringAndAbility();
         }
         if (updateHeartPickup(delta)) return;
+        TrainingRogueProgression.UpdateResult pickupResult = rogueProgression.updatePickups(delta, playerPosition.x, playerPosition.y);
+        if (pickupResult.xpCollected > 0 || pickupResult.runCoinsCollected > 0)
+            tutorial.reportProgressionPickups(pickupResult.xpCollected, pickupResult.runCoinsCollected);
+        if (pickupResult.levelReached) tutorial.reportLevelReached();
+        if (!tutorial.isWorldGameplayActive()) return;
         updateBullets(delta);
         updateEnemies(delta);
         updateRadialBarrage(delta);
@@ -510,6 +536,7 @@ public class TutorialBattleScreen implements Screen {
         bullets.clear();
         enemyProjectiles.clear();
         enemies.clear();
+        rogueProgression.pickups().clear();
         staticWeaponsTrainingTarget = null;
         heartPickup = null;
         radialBarrage.reset();
@@ -531,7 +558,7 @@ public class TutorialBattleScreen implements Screen {
             boolean movedRight = movement.x > 0f;
             float previousX = playerPosition.x;
             float previousY = playerPosition.y;
-            movement.nor().scl(PLAYER_SPEED * delta);
+            movement.nor().scl(rogueProgression.movementSpeed() * delta);
             playerPosition.add(movement);
             clampPlayerToArena();
             float distanceTravelled = playerPosition.dst(previousX, previousY);
@@ -548,14 +575,14 @@ public class TutorialBattleScreen implements Screen {
         // Training deliberately ignores the saved Auto Fire preference: only its combat phases may emit normal rounds.
         if (tutorial.allowsWeaponFire() && fireCooldown <= 0f) {
             spawnBullet();
-            fireCooldown = FIRE_INTERVAL;
+            fireCooldown = rogueProgression.fireInterval();
         }
         if (tutorial.canUseAbility() && Gdx.input.isKeyJustPressed(settings.getKeyBinding(GameSettings.KeyBinding.ABILITY))) activateDefaultAbility();
     }
     /** Real reusable Default Character ability activation path, shared by the configured key and debug shortcut. */
     private boolean activateDefaultAbility() {
         if (!tutorial.canUseAbility() || abilityCooldown > 0f) return false;
-        abilityCooldown = ABILITY_COOLDOWN;
+        abilityCooldown = rogueProgression.abilityInterval();
         radialBarrage.cast(playerPosition.x, playerPosition.y);
         tutorial.reportAbilityActivated();
         return true;
@@ -575,15 +602,49 @@ public class TutorialBattleScreen implements Screen {
                 skipped = tutorial.debugCompleteAiming();
                 break;
             case ACTIVE_TARGET:
+                if (staticWeaponsTrainingTarget != null)
+                    rogueProgression.dropFirstEnemyRewards(staticWeaponsTrainingTarget.position.x, staticWeaponsTrainingTarget.position.y);
                 staticWeaponsTrainingTarget = null;
                 tutorial.reportTargetDestroyed();
                 skipped = true;
                 break;
+            case ACTIVE_REWARD_PICKUPS:
+                if (!rogueProgression.pickups().isEmpty()) {
+                    RogueRun.Pickup pickup = rogueProgression.pickups().get(0);
+                    playerPosition.set(pickup.x, pickup.y);
+                    TrainingRogueProgression.UpdateResult result = rogueProgression.updatePickups(0f, playerPosition.x, playerPosition.y);
+                    tutorial.reportProgressionPickups(result.xpCollected, result.runCoinsCollected);
+                    skipped = result.xpCollected > 0 || result.runCoinsCollected > 0;
+                }
+                break;
             case ACTIVE_CHASERS:
                 for (int i = enemies.size - 1; i >= 0; i--) {
                     if (enemies.get(i).type == TutorialEnemy.Type.CHASER) {
+                        rogueProgression.dropProgressionChaserRewards(enemies.get(i).position.x, enemies.get(i).position.y);
                         enemies.removeIndex(i);
                         tutorial.reportChaserDestroyed();
+                    }
+                }
+                while (!rogueProgression.pickups().isEmpty()) {
+                    RogueRun.Pickup pickup = rogueProgression.pickups().get(0);
+                    playerPosition.set(pickup.x, pickup.y);
+                    TrainingRogueProgression.UpdateResult result = rogueProgression.updatePickups(0f, playerPosition.x, playerPosition.y);
+                    tutorial.reportProgressionPickups(result.xpCollected, result.runCoinsCollected);
+                    if (result.levelReached) tutorial.reportLevelReached();
+                }
+                skipped = true;
+                break;
+            case ACTIVE_UPGRADE_SELECTION:
+                if (!rogueProgression.run().choices.isEmpty() && rogueProgression.choose(0) != null) {
+                    tutorial.reportUpgradeSelected();
+                    skipped = true;
+                }
+                break;
+            case ACTIVE_UPGRADE_TEST:
+                for (int i = enemies.size - 1; i >= 0; i--) {
+                    if (enemies.get(i).type == TutorialEnemy.Type.CHASER) {
+                        enemies.removeIndex(i);
+                        tutorial.reportUpgradeTestEnemyDestroyed();
                     }
                 }
                 skipped = true;
@@ -635,12 +696,29 @@ public class TutorialBattleScreen implements Screen {
         return skipped;
     }
     private void spawnBullet() {
-        Vector2 direction = new Vector2(MathUtils.cos(facingRadians), MathUtils.sin(facingRadians));
-        Bullet bullet = new Bullet();
-        bullet.position.set(playerPosition).mulAdd(direction, PLAYER_MUZZLE_DISTANCE);
-        bullet.velocity.set(direction).scl(BULLET_SPEED);
-        bullets.add(bullet);
+        spawnBulletPair(facingRadians);
+        for (int rank = 1; rank <= rogueProgression.spreadRank(); rank++) {
+            float spread = .13f * rank;
+            spawnBulletPair(facingRadians - spread);
+            spawnBulletPair(facingRadians + spread);
+        }
         normalWeaponVisualTimer = DEFAULT_WEAPON_VISUAL_DURATION;
+    }
+    private void spawnBulletPair(float heading) {
+        float[] leftMuzzle = PlayerWeaponHardpoints.rotated(playerPosition.x, playerPosition.y, heading,
+            PLAYER_LEFT_WING_MUZZLE_X_OFFSET, PLAYER_WING_MUZZLE_Y_OFFSET);
+        float[] rightMuzzle = PlayerWeaponHardpoints.rotated(playerPosition.x, playerPosition.y, heading,
+            PLAYER_RIGHT_WING_MUZZLE_X_OFFSET, PLAYER_WING_MUZZLE_Y_OFFSET);
+        spawnBulletFrom(leftMuzzle[0], leftMuzzle[1], heading);
+        spawnBulletFrom(rightMuzzle[0], rightMuzzle[1], heading);
+    }
+    private void spawnBulletFrom(float x, float y, float heading) {
+        Bullet bullet = new Bullet();
+        bullet.position.set(x, y);
+        bullet.velocity.set(MathUtils.cos(heading), MathUtils.sin(heading)).scl(rogueProgression.projectileSpeed());
+        bullet.damage = rogueProgression.damageCredits();
+        bullet.lifeLimit = rogueProgression.projectileLifetime();
+        bullets.add(bullet);
     }
     private void updateBullets(float delta) {
         for (int i = bullets.size - 1; i >= 0; i--) {
@@ -649,7 +727,8 @@ public class TutorialBattleScreen implements Screen {
             bullet.life += delta;
             if (staticWeaponsTrainingTarget != null && tutorial.canDamageTrainingTarget() && bullet.position.dst2(staticWeaponsTrainingTarget.position)
                     <= (staticWeaponsTrainingTarget.radius + 6f) * (staticWeaponsTrainingTarget.radius + 6f)) {
-                if (staticWeaponsTrainingTarget.damage(1)) {
+                if (staticWeaponsTrainingTarget.damage(bullet.damage)) {
+                    rogueProgression.dropFirstEnemyRewards(staticWeaponsTrainingTarget.position.x, staticWeaponsTrainingTarget.position.y);
                     staticWeaponsTrainingTarget = null;
                     tutorial.reportTargetDestroyed();
                 }
@@ -671,10 +750,13 @@ public class TutorialBattleScreen implements Screen {
                     hitEnemy = true;
                     break;
                 }
-                if (enemy.damage(1)) {
+                if (enemy.damage(bullet.damage)) {
                     if (enemy.type == TutorialEnemy.Type.CHASER) {
+                        if (tutorial.isChaserTrainingActive())
+                            rogueProgression.dropProgressionChaserRewards(enemy.position.x, enemy.position.y);
                         enemies.removeIndex(enemyIndex);
-                        tutorial.reportChaserDestroyed();
+                        if (tutorial.isUpgradeTestActive()) tutorial.reportUpgradeTestEnemyDestroyed();
+                        else tutorial.reportChaserDestroyed();
                     } else if (enemy.type == TutorialEnemy.Type.SHOOTER) {
                         heartPickupDropPosition.set(enemy.position);
                         enemies.removeIndex(enemyIndex);
@@ -689,7 +771,7 @@ public class TutorialBattleScreen implements Screen {
                 break;
             }
             if (hitEnemy) continue;
-            if (bullet.life > BULLET_LIFETIME || RoguelikeWorld.isOutsideArena(bullet.position, 250f)) bullets.removeIndex(i);
+            if (bullet.life > bullet.lifeLimit || RoguelikeWorld.isOutsideArena(bullet.position, 250f)) bullets.removeIndex(i);
         }
     }
     private void updateEnemies(float delta) {
@@ -790,10 +872,21 @@ public class TutorialBattleScreen implements Screen {
     }
     private void spawnChasers() {
         enemies.clear();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < TrainingRogueProgression.REQUIRED_PROGRESSION_CHASERS; i++) {
             TutorialEnemy enemy = new TutorialEnemy(TutorialEnemy.Type.CHASER, CHASER_RADIUS, CHASER_HEALTH, CHASER_SPEED, 0f);
             float angle = facingRadians + (120f + i * 75f) * MathUtils.degreesToRadians;
             enemy.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cos(angle), MathUtils.sin(angle)), 640f + i * 75f);
+            clampToArena(enemy.position, enemy.radius);
+            enemies.add(enemy);
+        }
+    }
+    private void spawnUpgradeTestWave() {
+        enemies.clear();
+        enemyProjectiles.clear();
+        for (int i = 0; i < TutorialController.UPGRADE_TEST_ENEMY_COUNT; i++) {
+            TutorialEnemy enemy = new TutorialEnemy(TutorialEnemy.Type.CHASER, CHASER_RADIUS, 4, CHASER_SPEED, 0f);
+            float angle = facingRadians + (145f + i * 70f) * MathUtils.degreesToRadians;
+            enemy.position.set(playerPosition).mulAdd(new Vector2(MathUtils.cos(angle), MathUtils.sin(angle)), 560f + i * 90f);
             clampToArena(enemy.position, enemy.radius);
             enemies.add(enemy);
         }
@@ -847,6 +940,7 @@ public class TutorialBattleScreen implements Screen {
         shapes.setProjectionMatrix(worldCamera.combined);
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         RoguelikeWorld.drawForeground(shapes);
+        for (RogueRun.Pickup pickup : rogueProgression.pickups()) RoguePickupArt.draw(shapes, pickup);
         shapes.end();
         shipBatch.setProjectionMatrix(worldCamera.combined);
         shipBatch.begin();
@@ -854,12 +948,12 @@ public class TutorialBattleScreen implements Screen {
         drawEnemies();
         drawHeartPickup();
         drawPlayer();
+        drawBullets();
+        drawEnemyProjectiles();
         shipBatch.end();
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         drawTrainingTargetHealthBar();
-        drawBullets();
         radialBarrage.draw(shapes);
-        drawEnemyProjectiles();
         shapes.end();
         Gdx.gl.glDisable(GL20.GL_BLEND);
     }
@@ -887,8 +981,8 @@ public class TutorialBattleScreen implements Screen {
     }
     private void drawBullets() {
         for (Bullet bullet : bullets)
-            GameplayProjectileArt.drawFriendlyProjectile(shapes, bullet.position.x, bullet.position.y,
-                bullet.velocity.x, bullet.velocity.y);
+            projectileArt.drawFriendlyProjectile(shipBatch, bullet.position.x, bullet.position.y,
+                bullet.velocity.x, bullet.velocity.y, visualElapsed);
     }
     private void drawEnemies() {
         for (TutorialEnemy enemy : enemies) {
@@ -910,16 +1004,20 @@ public class TutorialBattleScreen implements Screen {
     }
     private void drawEnemyProjectiles() {
         for (EnemyProjectile projectile : enemyProjectiles)
-            GameplayProjectileArt.drawEnemyProjectile(shapes, projectile.position.x, projectile.position.y, projectile.radius);
+            projectileArt.drawEnemyProjectile(shipBatch, projectile.position.x, projectile.position.y, visualElapsed);
     }
     private boolean isPlayerBlinking() { return invulnerabilityTimer > 0f || tutorial.isInvulnerabilityExplanation(); }
     private void updateHud() {
-        coinsLabel.setText("COINS\n" + progress.getCoins());
-        abilityLabel.setText(abilityCooldown <= 0f ? "ABILITY\nREADY" : String.format("ABILITY\n%.1f", abilityCooldown));
+        coinsLabel.setText("RUN COINS\n" + rogueProgression.runCoins());
+        String abilityKey = Input.Keys.toString(settings.getKeyBinding(GameSettings.KeyBinding.ABILITY)).toUpperCase();
+        abilityLabel.setText(abilityCooldown <= 0f ? "ABILITY [" + abilityKey + "]\nREADY"
+            : String.format(java.util.Locale.ROOT, "ABILITY [%s]\nCOOLDOWN %.1fs", abilityKey, abilityCooldown));
         objectivePanel.setFrozen(paused || pauseTransitioning || returningToMenu);
         objectivePanel.updateObjective(tutorial);
         tutorialPresentation.setFrozen(paused || pauseTransitioning || returningToMenu);
         tutorialPresentation.sync(tutorial);
+        if (tutorial.isXpExplanation()) tutorialPresentation.setProgressionHudFocus(18f, 55f, 1564f, 72f);
+        else if (tutorial.isRunCoinExplanation()) tutorialPresentation.setProgressionHudFocus(1300f, 802f, 270f, 82f);
         if (tutorial.isAbilityExplanation() || tutorial.isAbilityCooldownExplanation()) {
             // Tight text-only focus: the wide decorative HUD panel is intentionally excluded.
             tutorialPresentation.setAbilityHudFocus(ABILITY_HUD_X, ABILITY_HUD_Y, ABILITY_HUD_WIDTH, ABILITY_HUD_HEIGHT);
@@ -956,6 +1054,19 @@ public class TutorialBattleScreen implements Screen {
         abilityTutorialOverlay.setFrozen(paused || pauseTransitioning || returningToMenu);
         abilityTutorialOverlay.sync(settings, tutorial);
     }
+    private void renderUpgradeOverlay() {
+        if (!tutorial.isUpgradeSelectionActive()) return;
+        hudPointer.set(Gdx.input.getX(), Gdx.input.getY());
+        hudStage.screenToStageCoordinates(hudPointer);
+        shapes.setProjectionMatrix(hudStage.getCamera().combined);
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        RogueUpgradeOverlay.drawShapes(shapes, rogueProgression.run(), hudPointer.x, hudPointer.y);
+        shapes.end();
+        shipBatch.setProjectionMatrix(hudStage.getCamera().combined);
+        shipBatch.begin();
+        RogueUpgradeOverlay.drawText(shipBatch, upgradeSmallFont, upgradeNormalFont, upgradeTitleFont, rogueProgression.run());
+        shipBatch.end();
+    }
     private Label label(String text, BitmapFont font, float x, float y, float width, int alignment) {
         Label label = new Label(text, new Label.LabelStyle(font, new Color(.55f, .91f, 1f, 1f)));
         label.setAlignment(alignment); label.setBounds(x, y, width, 70f); label.setTouchable(Touchable.disabled); return label;
@@ -974,7 +1085,7 @@ public class TutorialBattleScreen implements Screen {
     @Override public void resize(int width, int height) { worldViewport.update(width, height, false); hudStage.getViewport().update(width, height, true); pauseStage.getViewport().update(width, height, true); }
     @Override public void pause() { } @Override public void resume() { }
     @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { hudStage.dispose(); pauseStage.dispose(); shapes.dispose(); shipBatch.dispose(); trainingArt.dispose(); pixel.dispose(); heartFull.dispose(); heartEmpty.dispose(); heartPickupTexture.dispose(); hudFont.dispose(); hudSmallFont.dispose(); }
+    @Override public void dispose() { hudStage.dispose(); pauseStage.dispose(); projectileArt.dispose(); shapes.dispose(); shipBatch.dispose(); trainingArt.dispose(); pixel.dispose(); heartFull.dispose(); heartEmpty.dispose(); heartPickupTexture.dispose(); hudFont.dispose(); hudSmallFont.dispose(); upgradeSmallFont.dispose(); upgradeNormalFont.dispose(); upgradeTitleFont.dispose(); }
     private class HeartHud extends Actor {
         private static final float HEART_SIZE = 36f;
         private static final float HEART_GAP = 10f;
@@ -986,6 +1097,18 @@ public class TutorialBattleScreen implements Screen {
                 Texture heart = i < lives ? heartFull : heartEmpty;
                 batch.draw(heart, getX() + i * (HEART_SIZE + HEART_GAP), getY(), HEART_SIZE, HEART_SIZE);
             }
+        }
+    }
+    private class ProgressionHud extends Actor {
+        ProgressionHud() { setBounds(0f, 0f, WIDTH, HEIGHT); setTouchable(Touchable.disabled); }
+        @Override public void draw(com.badlogic.gdx.graphics.g2d.Batch batch, float alpha) {
+            float progressRatio = Math.min(1f, rogueProgression.xp() / (float)rogueProgression.xpNeeded());
+            batch.setColor(.02f, .05f, .1f, .94f * alpha); batch.draw(pixel, 1305f, 92f, 270f, 76f);
+            batch.setColor(.04f, .14f, .2f, alpha); batch.draw(pixel, 25f, 65f, 1550f, 10f);
+            batch.setColor(.3f, 1f, .73f, alpha); batch.draw(pixel, 25f, 65f, 1550f * progressRatio, 10f);
+            hudSmallFont.setColor(Color.WHITE);
+            hudSmallFont.draw(batch, "LV " + rogueProgression.level() + "    " + rogueProgression.xp() + " / " + rogueProgression.xpNeeded() + " XP", 25f, 105f);
+            batch.setColor(Color.WHITE);
         }
     }
     private class PausePanel extends Actor {
@@ -1030,5 +1153,5 @@ public class TutorialBattleScreen implements Screen {
             batch.setColor(Color.WHITE);
         }
     }
-    private static class Bullet { final Vector2 position = new Vector2(); final Vector2 velocity = new Vector2(); float life; }
+    private static class Bullet { final Vector2 position = new Vector2(); final Vector2 velocity = new Vector2(); float life, lifeLimit; int damage; }
 }

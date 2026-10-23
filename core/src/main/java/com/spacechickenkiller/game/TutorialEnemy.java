@@ -4,6 +4,7 @@ import com.badlogic.gdx.math.Vector2;
 
 /** Reusable geometric enemy data and simple tutorial behaviour. */
 public class TutorialEnemy extends DamageableTarget {
+    static final float CHASER_STANDOFF_PADDING = 45f;
     public enum Type { CHASER, SHOOTER, ABILITY_TRAINING }
     public final Type type;
     public final float moveSpeed;
@@ -41,7 +42,14 @@ public class TutorialEnemy extends DamageableTarget {
         direction.set(player).sub(position);
         float distance = direction.len();
         if (distance > .001f) direction.scl(1f / distance);
-        if (type == Type.CHASER || type == Type.SHOOTER || type == Type.ABILITY_TRAINING) position.mulAdd(direction, moveSpeed * delta);
+        if (type == Type.CHASER) {
+            // Keep scripted chasers far enough from the ship for its real twin wing hardpoints
+            // to converge on their hit radius instead of starting just outside it after overlap.
+            float travel = Math.min(moveSpeed * delta, Math.max(0f, distance - radius - CHASER_STANDOFF_PADDING));
+            position.mulAdd(direction, travel);
+        } else if (type == Type.SHOOTER || type == Type.ABILITY_TRAINING) {
+            position.mulAdd(direction, moveSpeed * delta);
+        }
         if (type != Type.SHOOTER || !visibleToPlayer) return false;
         fireCooldown -= delta;
         if (fireCooldown > 0f) return false;

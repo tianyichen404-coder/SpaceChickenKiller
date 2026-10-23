@@ -4,11 +4,7 @@ package com.spacechickenkiller.game;
 class LevelSelectPage extends SimpleMenuPage {
     LevelSelectPage(MenuHubScreen hub) {
         super(hub, "LEVEL SELECT");
-        addActor(new SelectionCard(hub, 210f, 255f, 555f, 205f,
-                "TRAINING LEVEL", "TRAINING MISSION",
-                "Learn movement, aiming, shooting and abilities.", true,
-                () -> hub.launchBattle(false)));
-        addActor(new SelectionCard(hub, 835f, 255f, 555f, 205f,
+        addActor(new SelectionCard(hub, 500f, 255f, 600f, 205f,
                 "LEVEL 1", "FIRST CONTACT",
                 "Five enemy waves. One boss. Hold the line.", true, hub::launchNormalLevel));
     }

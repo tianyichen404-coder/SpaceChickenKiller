@@ -34,7 +34,7 @@ public class TutorialObjectivePanel extends Group {
     }
 
     public void updateObjective(TutorialController tutorial) {
-        String nextKey = tutorial.getState().name();
+        String nextKey = tutorial.getState().name() + "/" + tutorial.getPhase().name();
         if (!nextKey.equals(stateKey)) {
             stateKey = nextKey;
             objective.setText(tutorial.getHeading());

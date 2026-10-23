@@ -8,8 +8,6 @@ import com.badlogic.gdx.graphics.Color;
 import com.badlogic.gdx.graphics.Pixmap;
 import com.badlogic.gdx.graphics.Texture;
 import com.badlogic.gdx.graphics.g2d.BitmapFont;
-import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator;
-import com.badlogic.gdx.graphics.g2d.freetype.FreeTypeFontGenerator.FreeTypeFontParameter;
 import com.badlogic.gdx.scenes.scene2d.Group;
 import com.badlogic.gdx.scenes.scene2d.InputEvent;
 import com.badlogic.gdx.scenes.scene2d.InputListener;
@@ -58,8 +56,10 @@ public class MenuHubScreen implements Screen {
         pixel = pixel();
         background = loadBackground();
         Image image = new Image(background); image.setFillParent(true); image.setTouchable(Touchable.disabled); stage.addActor(image);
-        pageTitleFont = font("ui/fonts/menu.ttf", 42); pageButtonFont = font("ui/fonts/menu.ttf", 24);
-        hudLargeFont = font("ui/fonts/hud.ttf", 24); hudMediumFont = font("ui/fonts/hud.ttf", 22); hudSmallFont = font("ui/fonts/hud.ttf", 18);
+        // Keep the menu surface visually unified. SettingsContent owns its smaller
+        // option/control fonts separately so dense settings rows remain unchanged.
+        pageTitleFont = GameFonts.system(42); pageButtonFont = GameFonts.system(24);
+        hudLargeFont = GameFonts.system(24); hudMediumFont = GameFonts.system(22); hudSmallFont = GameFonts.system(18);
         buildFixedLayers();
         logoLayer.setSize(WIDTH, HEIGHT); cornerHudLayer.setSize(WIDTH, HEIGHT); pageLayer.setSize(WIDTH, HEIGHT);
         logoLayer.setTouchable(Touchable.disabled); cornerHudLayer.setTouchable(Touchable.disabled); pageLayer.setTouchable(Touchable.childrenOnly);
@@ -100,7 +100,7 @@ public class MenuHubScreen implements Screen {
         if (currentPage == settingsPage) settingsPage.cancelRebinding();
         transitionBack();
     }
-    /** Normal progression starts at Level Select; Training remains its first playable level. */
+    /** Normal progression starts at Level Select. Training is selected from GAME MODE. */
     public void showStartGame() { showLevelSelect(); }
     public void launchBattle(final boolean rogue) {
         if (transitioning) return;
@@ -116,7 +116,7 @@ public class MenuHubScreen implements Screen {
         ));
     }
     public void showLevelSelect() { showSubmenu(levelSelectPage); }
-    /** A separate entry point; Training and Expedition retain their original launch path. */
+    /** A separate entry point for Normal's authored level flow. */
     public void launchNormalLevel() {
         if (transitioning) return;
         transitioning = true;
@@ -226,7 +226,6 @@ public class MenuHubScreen implements Screen {
     private Texture texture(String path) { FileHandle f=Gdx.files.internal(path); return f.exists()?new Texture(f):null; }
     private Texture pixel() { Pixmap p=new Pixmap(1,1,Pixmap.Format.RGBA8888); p.setColor(Color.WHITE); p.fill(); Texture t=new Texture(p); p.dispose(); return t; }
     private Texture loadBackground() { FileHandle f=Gdx.files.internal("ui/main_menu_background.png"); if(f.exists()) return new Texture(f); Pixmap p=new Pixmap((int)WIDTH,(int)HEIGHT,Pixmap.Format.RGBA8888); p.setColor(0.005f,0.02f,0.08f,1); p.fill(); Texture t=new Texture(p); p.dispose(); return t; }
-    private BitmapFont font(String path,int size) { FileHandle f=Gdx.files.internal(path); if(!f.exists()) return new BitmapFont(); FreeTypeFontGenerator g=new FreeTypeFontGenerator(f); try { FreeTypeFontParameter p=new FreeTypeFontParameter(); p.size=size; p.minFilter=Texture.TextureFilter.Linear; p.magFilter=Texture.TextureFilter.Linear; return g.generateFont(p); } finally { g.dispose(); } }
     private void buildFixedLayers() {
         FileHandle f=Gdx.files.internal("ui/logo.png"); if(f.exists()){ logo=new Texture(f); Image i=new Image(logo); i.setBounds(460,645,680,210); i.setTouchable(Touchable.disabled); logoLayer.addActor(i); }
         addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addHud("v0.3.1",1505,45,hudSmallFont);

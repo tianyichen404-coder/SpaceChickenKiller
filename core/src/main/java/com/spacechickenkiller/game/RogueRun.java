@@ -1,6 +1,7 @@
 package com.spacechickenkiller.game;
 
 import java.util.ArrayList;
+import java.util.EnumSet;
 import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
@@ -78,16 +79,23 @@ public final class RogueRun {
     }
     enum PickupType { XP, HEART, RUN_COIN }
     static final class Pickup { float x,y,age; final PickupType type; final int value; Pickup(float x,float y,PickupType type,int value){this.x=x;this.y=y;this.type=type;this.value=value;} }
+    /** Collection summary shared with deterministic Training without advancing the expedition simulation. */
+    static final class PickupCollection {
+        int xp, runCoins, hearts;
+        boolean any() { return xp > 0 || runCoins > 0 || hearts > 0; }
+    }
     static final class Effect { final float x,y; final int damage; final boolean hurt; float life=.45f; Effect(float x,float y,int damage,boolean hurt){this.x=x;this.y=y;this.damage=damage;this.hurt=hurt;} }
     static final class RocketSmoke { final float x,y; float age; static final float LIFETIME=.36f; RocketSmoke(float x,float y){this.x=x;this.y=y;} }
     final List<Enemy> enemies=new ArrayList<>(); final List<Shot> shots=new ArrayList<>(); final List<Pickup> pickups=new ArrayList<>(); final List<Effect> effects=new ArrayList<>(); final List<RocketSmoke> rocketSmoke=new ArrayList<>(); final List<Upgrade> choices=new ArrayList<>();
-    private final Random random; private final int[] ranks=new int[Upgrade.values().length]; private int nextId;
+    private final Random random; private final Set<Upgrade> allowedUpgrades; private final int[] ranks=new int[Upgrade.values().length]; private final PickupCollection pickupCollectionScratch=new PickupCollection(); private int nextId;
     final NormalCharacter character;
     State state=State.PLAYING; float x=ARENA_W/2,y=ARENA_H/2,angle=(float)Math.PI/2;
     float elapsed,invulnerable,fireCooldown,abilityCooldown,spawnCooldown=1.5f,killMomentumTime,reactiveArmorCooldown,twinBarrageTimer=-2f,homingMissileCooldown,droneCooldown,weaponVisualTimer,crimsonMuzzleFlashTimer,lateralMovement;
     int hp=5,maxHp=5,kills,level=1,xp,runCoins,rerollsUsed; boolean bossSpawned, bossWarningPending, secondChanceConsumed; private boolean abilityHeld;
     public RogueRun(long seed){this(seed,NormalCharacter.DEFAULT);}
-    public RogueRun(long seed,NormalCharacter character){random=new Random(seed);this.character=character==null?NormalCharacter.DEFAULT:character;}
+    public RogueRun(long seed,NormalCharacter character){this(seed,character,EnumSet.allOf(Upgrade.class));}
+    /** Training can constrain only the choice pool while retaining the real progression/rank implementation. */
+    RogueRun(long seed,NormalCharacter character,Set<Upgrade> allowedUpgrades){random=new Random(seed);this.character=character==null?NormalCharacter.DEFAULT:character;this.allowedUpgrades=allowedUpgrades==null?EnumSet.allOf(Upgrade.class):EnumSet.copyOf(allowedUpgrades);}
     public int rank(Upgrade u){return ranks[u.ordinal()];} public int xpNeeded(){return 10+(level-1)*6;} public int sector(){return Math.min(5,1+(int)(elapsed/60));}
     int bossPhase(Enemy enemy){return enemy.kind==Kind.BOSS?enemy.bossPhase:0;}
     float bossPatternInterval(Enemy enemy){return enemy.bossPhase>=3?1.05f:2.1f;}
@@ -118,7 +126,7 @@ public final class RogueRun {
         return true;
     }
     private void fireDefaultPair(float heading){fireDefaultBolt(heading,NormalLevelController.PLAYER_LEFT_WING_MUZZLE_X_OFFSET,NormalLevelController.PLAYER_WING_MUZZLE_Y_OFFSET,1f);fireDefaultBolt(heading,NormalLevelController.PLAYER_RIGHT_WING_MUZZLE_X_OFFSET,NormalLevelController.PLAYER_WING_MUZZLE_Y_OFFSET,1f);}
-    private void fireDefaultBolt(float heading,float localX,float localY,float damageScale){float[] muzzle=rotatedHardpoint(heading,localX,localY);Shot shot=addShot(heading,false,muzzle[0],muzzle[1],projectileSpeed(false),damage()*damageScale,1+rank(Upgrade.PIERCE));configurePlayerShot(shot,false);}
+    private void fireDefaultBolt(float heading,float localX,float localY,float damageScale){float[] muzzle=PlayerWeaponHardpoints.rotated(x,y,heading,localX,localY);Shot shot=addShot(heading,false,muzzle[0],muzzle[1],projectileSpeed(false),damage()*damageScale,1+rank(Upgrade.PIERCE));configurePlayerShot(shot,false);}
     private boolean fireCrimsonRocketVolley(){
         Enemy target=nearestEnemy(x,y,new HashSet<Integer>());if(target==null)return false;
         fireCrimsonRocket(angle,NormalLevelController.CRIMSON_LEFT_LAUNCHER_X_OFFSET,NormalLevelController.CRIMSON_LAUNCHER_Y_OFFSET,target);
@@ -127,10 +135,11 @@ public final class RogueRun {
         if(rank(Upgrade.REAR_CANNON)>0){float rear=angle+(float)Math.PI;fireCrimsonRocket(rear,NormalLevelController.CRIMSON_LEFT_LAUNCHER_X_OFFSET,NormalLevelController.CRIMSON_LAUNCHER_Y_OFFSET,target);fireCrimsonRocket(rear,NormalLevelController.CRIMSON_RIGHT_LAUNCHER_X_OFFSET,NormalLevelController.CRIMSON_LAUNCHER_Y_OFFSET,target);}
         crimsonMuzzleFlashTimer=NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION;return true;
     }
-    private void fireCrimsonRocket(float heading,float localX,float localY,Enemy target){float[] muzzle=rotatedHardpoint(heading,localX,localY);float speed=NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED*(1+.20f*rank(Upgrade.HYPER_VELOCITY));Shot rocket=addShot(heading,false,muzzle[0],muzzle[1],speed,damage(),1+rank(Upgrade.PIERCE));rocket.type=ProjectileType.CRIMSON_ROCKET;rocket.target=target;rocket.life=NormalLevelController.CRIMSON_ROCKET_LIFETIME*(1+.25f*rank(Upgrade.EXTENDED_BARREL));rocket.smokeTimer=0;configurePlayerShot(rocket,false);}
-    private float[] rotatedHardpoint(float heading,float localX,float localY){float rightX=(float)Math.sin(heading),rightY=-(float)Math.cos(heading);return new float[]{x+rightX*localX+(float)Math.cos(heading)*localY,y+rightY*localX+(float)Math.sin(heading)*localY};}
+    private void fireCrimsonRocket(float heading,float localX,float localY,Enemy target){float[] muzzle=PlayerWeaponHardpoints.rotated(x,y,heading,localX,localY);float speed=NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED*(1+.20f*rank(Upgrade.HYPER_VELOCITY));Shot rocket=addShot(heading,false,muzzle[0],muzzle[1],speed,damage(),1+rank(Upgrade.PIERCE));rocket.type=ProjectileType.CRIMSON_ROCKET;rocket.target=target;rocket.life=NormalLevelController.CRIMSON_ROCKET_LIFETIME*(1+.25f*rank(Upgrade.EXTENDED_BARREL));rocket.smokeTimer=0;configurePlayerShot(rocket,false);}
     private void castBarrage(boolean twin){int count=36;for(int i=0;i<count;i++){Shot shot=addShot(i*(float)Math.PI/18,false,x,y,projectileSpeed(true),damage()*2,3+rank(Upgrade.PIERCE)+rank(Upgrade.BARRAGE_PIERCE));shot.type=ProjectileType.ABILITY_SHOT;configurePlayerShot(shot,true);}if(!twin){abilityCooldown=abilityInterval();if(rank(Upgrade.TWIN_BARRAGE)>0)twinBarrageTimer=.35f;}}
     private float projectileSpeed(boolean abilityShot){return (abilityShot?760*(1+.20f*rank(Upgrade.BARRAGE_VELOCITY)):940*(1+.20f*rank(Upgrade.HYPER_VELOCITY)));}
+    float playerProjectileSpeed(){return projectileSpeed(false);}
+    float playerProjectileLifetime(){return 1.8f*(1+.25f*rank(Upgrade.EXTENDED_BARREL));}
     private void configurePlayerShot(Shot s,boolean abilityShot){s.life*=1+.25f*rank(Upgrade.EXTENDED_BARREL);s.abilityShot=abilityShot;if(!abilityShot)s.bounces=rank(Upgrade.RICOCHET);}
     private void updateEnemies(float dt,float cx,float cy,float vw,float vh,float zoom){for(Enemy e:enemies){if(e.burnTime>0){e.burnTime-=dt;damageEnemy(e,e.burnDps*dt);}e.slowTime=Math.max(0,e.slowTime-dt);e.warning-=dt;if(e.warning>0||e.hp<=0)continue;float dx=x-e.x,dy=y-e.y,d=(float)Math.sqrt(dx*dx+dy*dy);float approach=(e.kind==Kind.SHOOTER||e.kind==Kind.BOSS)?(d>460?1:d<320?-1:0):1;float factor=e.slowTime>0?1-e.slowAmount:1;if(e.kind==Kind.BOSS&&(e.bossAttack!=BossAttack.NONE||e.bossSecondaryAttack!=BossAttack.NONE))factor*=.65f;if(d>0){e.x+=dx/d*e.speed*factor*approach*dt;e.y+=dy/d*e.speed*factor*approach*dt;}e.x=clamp(e.x,e.radius,ARENA_W-e.radius);e.y=clamp(e.y,e.radius,ARENA_H-e.radius);if(d<e.radius+20)hurt();if(e.kind==Kind.BOSS){updateBoss(e,dt,(float)Math.atan2(dy,dx));continue;}e.fire-=dt;boolean visible=isInsideCameraView(e.x,e.y,e.radius,cx,cy,vw,vh,zoom);if(visible&&e.fire<=0){addShot((float)Math.atan2(dy,dx),true,e.x,e.y,280,1,1);e.fire=2.5f;}}}
     private void updateBoss(Enemy boss,float dt,float aim){if(boss.bossTransitionTimer>0){boss.bossTransitionTimer-=dt;if(boss.bossTransitionTimer<=0)startBossAttack(boss,signatureAttack(boss.bossPhase));return;}boolean active=boss.bossAttack!=BossAttack.NONE||boss.bossSecondaryAttack!=BossAttack.NONE;if(active){if(boss.bossAttack!=BossAttack.NONE){boss.bossAttackTimer-=dt;if(boss.bossAttackTimer<=0)advanceBossAttack(boss,false,aim);}if(boss.bossSecondaryAttack!=BossAttack.NONE){boss.bossSecondaryAttackTimer-=dt;if(boss.bossSecondaryAttackTimer<=0)advanceBossAttack(boss,true,aim);}return;}boss.bossAttackTimer-=dt;if(boss.bossAttackTimer<=0){if(boss.bossPhase==4)startBossCombo(boss);else startBossAttack(boss,nextBossAttack(boss));}}
@@ -161,7 +170,9 @@ public final class RogueRun {
     private float bossGateForPhase(int phase){return phase==1?9000f:phase==2?6000f:phase==3?3000f:0f;}
     private void removeDeadEnemies(){boolean boss=false;for(Iterator<Enemy>it=enemies.iterator();it.hasNext();){Enemy e=it.next();if(e.hp>0)continue;kills++;if(e.kind==Kind.BOSS)boss=true;if(rank(Upgrade.DEATH_BURST)>0&&!e.suppressDeathBurst)damageArea(e.x,e.y,50+22*rank(Upgrade.DEATH_BURST),damage()*(.35f+.15f*rank(Upgrade.DEATH_BURST)),true);if(rank(Upgrade.KILL_MOMENTUM)>0)killMomentumTime=3;abilityCooldown=Math.max(0,abilityCooldown-(rank(Upgrade.KILL_RECHARGE)==1?.4f:rank(Upgrade.KILL_RECHARGE)==2?.7f:rank(Upgrade.KILL_RECHARGE)>=3?1f:0));if(pickups.size()<250)pickups.add(new Pickup(e.x,e.y,PickupType.XP,e.kind==Kind.TANK?9:e.kind==Kind.SHOOTER?6:4));dropRunCoin(e);if(random.nextFloat()<HEART_DROP_CHANCE+.02f*rank(Upgrade.LUCKY_SALVAGE)&&pickups.size()<250)pickups.add(new Pickup(e.x+15,e.y,PickupType.HEART,1));it.remove();}if(boss)state=State.WON;}
     private void dropRunCoin(Enemy e){float chance;int value;switch(e.kind){case SHOOTER:chance=.35f;value=10;break;case TANK:chance=.60f;value=20;break;case BOSS:chance=1f;value=100;break;default:chance=.20f;value=5;}if(pickups.size()<250&&(chance>=1f||random.nextFloat()<chance))pickups.add(new Pickup(e.x-15,e.y,PickupType.RUN_COIN,value));}
-    private void updatePickups(float dt){for(Iterator<Pickup>it=pickups.iterator();it.hasNext();){Pickup p=it.next();p.age+=dt;float dx=x-p.x,dy=y-p.y,d=(float)Math.sqrt(dx*dx+dy*dy),range=105+rank(Upgrade.MAGNET)*70+(p.type==PickupType.HEART?rank(Upgrade.HEART_MAGNET)*100:0);if(d<range&&d>0){float travel=Math.min(d,540*dt);p.x+=dx/d*travel;p.y+=dy/d*travel;}if(d<30){if(p.type==PickupType.HEART)hp=Math.min(maxHp,hp+1);else if(p.type==PickupType.RUN_COIN)runCoins+=p.value;else xp+=(int)Math.ceil(p.value*(1+.15f*rank(Upgrade.SCHOLAR_CORE)));it.remove();}else if(p.age>90)it.remove();}}
+    private void updatePickups(float dt){updatePickupsOnly(dt,x,y);}
+    /** Runs the real pickup attraction/collection rules without spawning or advancing an expedition. */
+    PickupCollection updatePickupsOnly(float dt,float collectorX,float collectorY){PickupCollection collected=pickupCollectionScratch;collected.xp=collected.runCoins=collected.hearts=0;for(Iterator<Pickup>it=pickups.iterator();it.hasNext();){Pickup p=it.next();p.age+=dt;float dx=collectorX-p.x,dy=collectorY-p.y,d=(float)Math.sqrt(dx*dx+dy*dy),range=105+rank(Upgrade.MAGNET)*70+(p.type==PickupType.HEART?rank(Upgrade.HEART_MAGNET)*100:0);if(d<range&&d>0){float travel=Math.min(d,540*dt);p.x+=dx/d*travel;p.y+=dy/d*travel;}if(d<30){if(p.type==PickupType.HEART){int before=hp;hp=Math.min(maxHp,hp+1);collected.hearts+=hp-before;}else if(p.type==PickupType.RUN_COIN){runCoins+=p.value;collected.runCoins+=p.value;}else{int gained=(int)Math.ceil(p.value*(1+.15f*rank(Upgrade.SCHOLAR_CORE)));xp+=gained;collected.xp+=gained;}it.remove();}else if(p.age>90)it.remove();}return collected;}
     private void updateEffects(float dt){for(Iterator<Effect>it=effects.iterator();it.hasNext();){Effect e=it.next();e.life-=dt;if(e.life<=0)it.remove();}}
     void checkLevelUp(){if(xp<xpNeeded())return;xp-=xpNeeded();level++;rollUpgradeChoices();state=choices.isEmpty()?State.PLAYING:State.UPGRADE;}
     /** Reusable seeded generator for future paid rerolls; it has no currency dependency. */
@@ -174,8 +185,8 @@ public final class RogueRun {
     private Rarity rollRarity(){return rarityForRoll(random.nextInt(100));}
     static Rarity rarityForRoll(int n){return n<80?Rarity.COMMON:n<97?Rarity.RARE:Rarity.LEGENDARY;}
     private Upgrade rollOneUpgrade(Rarity wanted,Set<Upgrade> used){List<Upgrade> pool=legalPool(wanted,used);if(pool.isEmpty()&&wanted==Rarity.LEGENDARY)pool=legalPool(Rarity.RARE,used);if(pool.isEmpty()&&(wanted==Rarity.LEGENDARY||wanted==Rarity.RARE))pool=legalPool(Rarity.COMMON,used);if(pool.isEmpty())for(Rarity r:Rarity.values()){pool=legalPool(r,used);if(!pool.isEmpty())break;}return pool.isEmpty()?null:pool.get(random.nextInt(pool.size()));}
-    private List<Upgrade> legalPool(Rarity rarity,Set<Upgrade> used){List<Upgrade> pool=new ArrayList<>();for(Upgrade u:Upgrade.values())if(u.rarity==rarity&&!used.contains(u)&&rank(u)<u.limit&&(u!=Upgrade.REPAIR||hp<maxHp))pool.add(u);return pool;}
-    public void choose(int index){if(state!=State.UPGRADE||index<0||index>=choices.size())return;Upgrade u=choices.get(index);ranks[u.ordinal()]++;if(u==Upgrade.HULL){maxHp++;hp=Math.min(maxHp,hp+1);}if(u==Upgrade.REPAIR)hp=Math.min(maxHp,hp+2);if(u==Upgrade.ABILITY)abilityCooldown=Math.min(abilityCooldown,abilityInterval());if(u==Upgrade.GLASS_CANNON){maxHp=Math.max(1,maxHp-2);hp=Math.min(hp,maxHp);}choices.clear();state=State.PLAYING;checkLevelUp();}
+    private List<Upgrade> legalPool(Rarity rarity,Set<Upgrade> used){List<Upgrade> pool=new ArrayList<>();for(Upgrade u:Upgrade.values())if(allowedUpgrades.contains(u)&&u.rarity==rarity&&!used.contains(u)&&rank(u)<u.limit&&(u!=Upgrade.REPAIR||hp<maxHp))pool.add(u);return pool;}
+    public Upgrade choose(int index){if(state!=State.UPGRADE||index<0||index>=choices.size())return null;Upgrade u=choices.get(index);ranks[u.ordinal()]++;if(u==Upgrade.HULL){maxHp++;hp=Math.min(maxHp,hp+1);}if(u==Upgrade.REPAIR)hp=Math.min(maxHp,hp+2);if(u==Upgrade.ABILITY)abilityCooldown=Math.min(abilityCooldown,abilityInterval());if(u==Upgrade.GLASS_CANNON){maxHp=Math.max(1,maxHp-2);hp=Math.min(hp,maxHp);}choices.clear();state=State.PLAYING;checkLevelUp();return u;}
     void hurt(){if(invulnerable>0||hp<=0)return;if(rank(Upgrade.REACTIVE_ARMOR)>0&&reactiveArmorCooldown<=0){reactiveArmorCooldown=rank(Upgrade.REACTIVE_ARMOR)==1?20:rank(Upgrade.REACTIVE_ARMOR)==2?15:10;effect(x,y,0,true);return;}if(hp==1&&rank(Upgrade.SECOND_CHANCE)>0&&!secondChanceConsumed){secondChanceConsumed=true;invulnerable=2;effect(x,y,0,true);return;}hp--;invulnerable=1.3f;effect(x,y,1,true);}
     private Shot addShot(float a,boolean hostile,float sx,float sy,float speed,float dmg,int hits){if(shots.size()>=700)return new Shot(sx,sy,a,speed,dmg,hits,hostile);Shot s=new Shot(sx,sy,a,speed,dmg,hits,hostile);shots.add(s);return s;}
     private Enemy nearestEnemy(float px,float py,Set<Integer> exclude){Enemy best=null;float bestD=Float.MAX_VALUE;for(Enemy e:enemies)if(e.warning<=0&&e.hp>0&&!exclude.contains(e.id)){float d=dist2(px,py,e.x,e.y);if(d<bestD){bestD=d;best=e;}}return best;}
