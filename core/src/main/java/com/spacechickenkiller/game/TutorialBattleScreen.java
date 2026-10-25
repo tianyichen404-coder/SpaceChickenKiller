@@ -1015,14 +1015,15 @@ public class TutorialBattleScreen implements Screen {
     }
     private void drawEnemyProjectiles() {
         for (EnemyProjectile projectile : enemyProjectiles)
-            projectileArt.drawEnemyProjectile(shipBatch, projectile.position.x, projectile.position.y, visualElapsed);
+            projectileArt.drawEnemyProjectile(shipBatch, projectile.position.x, projectile.position.y, visualElapsed,
+                GameplayProjectileArt.ENEMY_PROJECTILE_DISPLAY_SCALE);
     }
     private boolean isPlayerBlinking() { return invulnerabilityTimer > 0f || tutorial.isInvulnerabilityExplanation(); }
     private void updateHud() {
         coinsLabel.setText("RUN COINS\n" + rogueProgression.runCoins());
         String abilityKey = Input.Keys.toString(settings.getKeyBinding(GameSettings.KeyBinding.ABILITY)).toUpperCase();
-        abilityLabel.setText(abilityCooldown <= 0f ? "ABILITY [" + abilityKey + "]\nREADY"
-            : String.format(java.util.Locale.ROOT, "ABILITY [%s]\nCOOLDOWN %.1fs", abilityKey, abilityCooldown));
+        abilityLabel.setText(abilityCooldown <= 0f ? "ABILITY [" + abilityKey + "]\nBARRAGE READY"
+            : String.format(java.util.Locale.ROOT, "ABILITY [%s]\nBARRAGE COOLDOWN %.1fs", abilityKey, abilityCooldown));
         objectivePanel.setFrozen(paused || pauseTransitioning || returningToMenu);
         objectivePanel.updateObjective(tutorial);
         tutorialPresentation.setFrozen(paused || pauseTransitioning || returningToMenu);

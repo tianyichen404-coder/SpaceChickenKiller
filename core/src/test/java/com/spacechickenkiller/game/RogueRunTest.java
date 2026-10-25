@@ -4,7 +4,7 @@ package com.spacechickenkiller.game;
 public final class RogueRunTest {
     private static int checks;
     public static void main(String[] args) {
-        movementAndPause(); characterWeapons(); upgrades(); rarityChoices(); rerolls(); combat(); runCoins(); bossPhases(); endings(); longRun();
+        movementAndPause(); characterWeapons(); missileStorm(); upgrades(); rarityChoices(); rerolls(); combat(); runCoins(); bossPhases(); endings(); longRun();
         System.out.println("RogueRun: " + checks + " assertions passed");
     }
     private static void check(boolean condition, String message) {
@@ -55,6 +55,62 @@ public final class RogueRunTest {
         crimson.update(1f / 120, 1, 0, true, false);
         check(crimson.shots.size() == NormalLevelController.CRIMSON_ROCKETS_PER_VOLLEY,
             "Held fire cannot accumulate or burst CRIMSON volleys during cooldown");
+    }
+    private static void missileStorm() {
+        RogueRun noTarget = new RogueRun(703, NormalCharacter.CRIMSON);
+        noTarget.update(1f / 120, 0, 0, false, true);
+        check(noTarget.abilityCooldown == 0 && noTarget.shots.isEmpty(),
+            "Roguelike CRIMSON does not consume Missile Storm without a valid target");
+        check(new RogueRun(704, NormalCharacter.DEFAULT).abilityName().equals(NormalCharacter.DEFAULT.abilityName())
+                && !noTarget.abilityName().equals(NormalCharacter.DEFAULT.abilityName())
+                && noTarget.abilityName().equals("MISSILE STORM"),
+            "Roguelike HUD identity follows the selected character ability");
+        check(RogueRun.Upgrade.ABILITY.titleFor(NormalCharacter.CRIMSON).equals("Ability Reactor")
+                && RogueRun.Upgrade.BARRAGE_VELOCITY.titleFor(NormalCharacter.CRIMSON).equals("Missile Velocity")
+                && !RogueRun.Upgrade.TWIN_BARRAGE.descriptionFor(NormalCharacter.CRIMSON).contains("Barrage")
+                && RogueRun.Upgrade.BARRAGE_VELOCITY.titleFor(NormalCharacter.DEFAULT).equals("Barrage Velocity"),
+            "Roguelike upgrade cards use Missile Storm wording only for CRIMSON while preserving Pixel Barrage wording");
+
+        RogueRun storm = new RogueRun(705, NormalCharacter.CRIMSON);
+        storm.angle = 0f;
+        RogueRun.Enemy left = new RogueRun.Enemy(11, RogueRun.Kind.TANK, storm.x + 1000, storm.y - 240, 5000, 40, 0);
+        RogueRun.Enemy middle = new RogueRun.Enemy(12, RogueRun.Kind.TANK, storm.x + 1050, storm.y, 5000, 40, 0);
+        RogueRun.Enemy right = new RogueRun.Enemy(13, RogueRun.Kind.TANK, storm.x + 1000, storm.y + 240, 5000, 40, 0);
+        left.warning = middle.warning = right.warning = 0;
+        storm.enemies.add(left); storm.enemies.add(middle); storm.enemies.add(right);
+        storm.update(1f / 120, 0, 0, false, true);
+        storm.update(1f / 120, 0, 0, false, false);
+        for (int i = 0; i < 115; i++) step(storm);
+        java.util.List<RogueRun.Shot> rockets = new java.util.ArrayList<>();
+        for (RogueRun.Shot shot : storm.shots) if (shot.type == RogueRun.ProjectileType.CRIMSON_ABILITY_ROCKET) rockets.add(shot);
+        check(rockets.size() == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT
+                && storm.missileStormRocketsLaunched == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT,
+            "Roguelike CRIMSON launches exactly eight scheduled Missile Storm rockets");
+        check(storm.abilityCooldown > 16f && storm.abilityCooldown <= storm.abilityInterval(),
+            "Roguelike consumes the shared ability cooldown only for a valid Missile Storm");
+        java.util.Set<RogueRun.Enemy> assigned = new java.util.HashSet<>();
+        for (int i = 0; i < rockets.size(); i++) {
+            RogueRun.Shot rocket = rockets.get(i);
+            float[] expected = PlayerWeaponHardpoints.rotated(storm.x, storm.y, storm.angle,
+                i % 2 == 0 ? NormalLevelController.CRIMSON_LEFT_LAUNCHER_X_OFFSET : NormalLevelController.CRIMSON_RIGHT_LAUNCHER_X_OFFSET,
+                NormalLevelController.CRIMSON_LAUNCHER_Y_OFFSET);
+            check(rocket.abilityShot && rocket.damage == storm.damage() * NormalLevelController.CRIMSON_MISSILE_STORM_DAMAGE_MULTIPLIER
+                    && rocket.type != RogueRun.ProjectileType.ROGUE_HOMING_MISSILE,
+                "Missile Storm uses an explicit ability rocket type and its centralized reduced damage multiplier");
+            check(Math.abs(rocket.launchX - expected[0]) < .001f && Math.abs(rocket.launchY - expected[1]) < .001f,
+                "Missile Storm alternates the existing aim-rotated CRIMSON hardpoints");
+            assigned.add(rocket.target);
+        }
+        check(assigned.contains(left) && assigned.contains(middle) && assigned.contains(right),
+            "Roguelike Missile Storm distributes launches across living targets before repeating");
+        RogueRun.Enemy deadTarget = rockets.get(0).target;
+        RogueRun.Enemy replacement = new RogueRun.Enemy(14, RogueRun.Kind.TANK, storm.x + 900, storm.y + 360, 5000, 40, 0);
+        replacement.warning = 0; storm.enemies.add(replacement); deadTarget.hp = 0;
+        for (int i = 0; i < 20; i++) step(storm);
+        check(rockets.get(0).target != deadTarget && rockets.get(0).target != null,
+            "Missile Storm ability rockets preserve CRIMSON's existing retarget behavior");
+        check(storm.shots.stream().noneMatch(shot -> shot.type == RogueRun.ProjectileType.CRIMSON_ROCKET),
+            "The ability burst does not create or alter the normal CRIMSON twin-rocket volley");
     }
     private static void upgrades() {
         RogueRun r = new RogueRun(9); r.xp = 35; step(r);

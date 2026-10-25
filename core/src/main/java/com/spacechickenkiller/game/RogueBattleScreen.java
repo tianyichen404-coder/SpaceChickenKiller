@@ -207,7 +207,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
                 float barY = e.y + e.radius * 1.4f + 6;
                 shapes.setColor(.08f, .02f, .07f, .9f);
                 shapes.rect(e.x - e.radius, barY, e.radius * 2, 4);
-                shapes.setColor(1, .3f, .4f, 1);
+                shapes.setColor(e.kind == RogueRun.Kind.BOSS ? BossPhaseHudColors.forPhase(run.bossPhase(e)) : new Color(1, .3f, .4f, 1));
                 shapes.rect(e.x - e.radius, barY, e.radius * 2 * Math.max(0, e.hp / e.maxHp), 4);
             }
         }
@@ -219,7 +219,8 @@ public final class RogueBattleScreen extends ScreenAdapter {
         // Upgrade/ability projectiles retain their existing generic expedition material.
         for (RogueRun.Shot shot : run.shots) if (!shot.hostile
                 && shot.type != RogueRun.ProjectileType.DEFAULT_BOLT
-                && shot.type != RogueRun.ProjectileType.CRIMSON_ROCKET) {
+                && shot.type != RogueRun.ProjectileType.CRIMSON_ROCKET
+                && shot.type != RogueRun.ProjectileType.CRIMSON_ABILITY_ROCKET) {
             shapes.setColor(.15f, .8f, 1, .24f); shapes.circle(shot.x, shot.y, 8, 12);
             float length = (float)Math.sqrt(shot.vx * shot.vx + shot.vy * shot.vy);
             if (length > 0) {
@@ -232,8 +233,10 @@ public final class RogueBattleScreen extends ScreenAdapter {
         batch.begin();
         batch.setColor(Color.WHITE);
         for (RogueRun.Shot shot : run.shots) {
-            if (shot.type == RogueRun.ProjectileType.CRIMSON_ROCKET) art.rocket(batch, shot);
-            else if (shot.hostile) projectileArt.drawEnemyProjectile(batch, shot.x, shot.y, run.elapsed);
+            if (shot.type == RogueRun.ProjectileType.CRIMSON_ROCKET
+                    || shot.type == RogueRun.ProjectileType.CRIMSON_ABILITY_ROCKET) art.rocket(batch, shot);
+            else if (shot.hostile) projectileArt.drawEnemyProjectile(batch, shot.x, shot.y, run.elapsed,
+                GameplayProjectileArt.ENEMY_PROJECTILE_DISPLAY_SCALE);
             else if (shot.type == RogueRun.ProjectileType.DEFAULT_BOLT)
                 projectileArt.drawFriendlyProjectile(batch, shot.x, shot.y, shot.vx, shot.vy, run.elapsed);
         }
@@ -283,7 +286,9 @@ public final class RogueBattleScreen extends ScreenAdapter {
             rect(0, 0, W, H, 1, .1f, .1f, .12f);
         for (RogueRun.Enemy e : run.enemies) if (e.kind == RogueRun.Kind.BOSS) {
             rect(535, 808, 530, 12, .2f, .05f, .1f, 1);
-            rect(535, 808, 530 * Math.max(0, e.hp / e.maxHp), 12, 1, .25f, .38f, 1);
+            Color bossBarColor = BossPhaseHudColors.forPhase(run.bossPhase(e));
+            rect(535, 808, 530 * Math.max(0, e.hp / e.maxHp), 12,
+                bossBarColor.r, bossBarColor.g, bossBarColor.b, 1);
         }
         if (run.state != RogueRun.State.PLAYING) {
             if (run.state == RogueRun.State.UPGRADE) {
@@ -305,12 +310,12 @@ public final class RogueBattleScreen extends ScreenAdapter {
         if (run.state == RogueRun.State.PLAYING) {
             text(normal, "EXPEDITION  /  SECTOR " + run.sector(), 45, 858, CYAN);
             text(normal, clock() + "   |   " + run.kills + " ELIMINATED", 1140, 858, Color.WHITE);
-            text(small, "BARRAGE SYSTEM", 1140, 820, CYAN);
+            text(small, run.abilityName() + " SYSTEM", 1140, 820, CYAN);
             text(small, "RUN COINS  " + run.runCoins, 1140, 786, new Color(1f, .71f, .11f, 1f));
             text(small, "LV " + run.level + "    " + run.xp + " / " + run.xpNeeded() + " XP", 25, 105, Color.WHITE);
-            text(small, "ABILITY [" + key(GameSettings.KeyBinding.ABILITY) + "]", 1325, 142, CYAN);
+            text(small, run.abilityName() + " [" + key(GameSettings.KeyBinding.ABILITY) + "]", 1325, 151, CYAN);
             text(normal, run.abilityCooldown <= 0f ? "READY" : String.format(java.util.Locale.ROOT, "COOLDOWN %.1fs", run.abilityCooldown),
-                1325, 112, run.abilityCooldown <= 0f ? Color.WHITE : CYAN);
+                1325, 125, run.abilityCooldown <= 0f ? Color.WHITE : CYAN);
             text(small, "Click / drag to aim   |   " + key(GameSettings.KeyBinding.SHOOT) + " fire   |   ESC pause", 670, 42, CYAN);
             text(small, "MOVE " + key(GameSettings.KeyBinding.MOVE_UP) + "/" + key(GameSettings.KeyBinding.MOVE_LEFT) + "/" + key(GameSettings.KeyBinding.MOVE_DOWN) + "/" + key(GameSettings.KeyBinding.MOVE_RIGHT), 25, 42, CYAN);
             boolean bossAlive = false;

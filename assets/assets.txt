@@ -1,3 +1,5 @@
+art/normal/defense/defense_line.png
+art/normal/defense/defense_line_source.png
 art/player/crimson/crimson-bank_left-runtime.png
 art/player/crimson/crimson-bank_left.png
 art/player/crimson/crimson-bank_right-runtime.png

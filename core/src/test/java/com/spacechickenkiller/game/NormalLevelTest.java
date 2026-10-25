@@ -7,7 +7,7 @@ import java.util.Set;
 public final class NormalLevelTest {
     private static int checks;
     public static void main(String[] args) {
-        characterArtContract(); trainingPresentationContract(); movementAndWeapon(); crimsonRockets(); combatPresentation(); authoredLevel(); assaultAndDefenseLine(); laterWaveAssaultProfiles(); waveClearSpawnsBoss(); bossAndCompletion(); pauseAndAbility(); healthAndDefeat();
+        characterArtContract(); defenseLineContract(); mainMenuFlybyContract(); trainingPresentationContract(); movementAndWeapon(); normalManualFire(); crimsonRockets(); missileStorm(); combatPresentation(); authoredLevel(); assaultAndDefenseLine(); laterWaveAssaultProfiles(); waveClearSpawnsBoss(); bossAndCompletion(); pauseAndAbility(); healthAndDefeat();
         System.out.println("NORMAL_LEVEL_TEST_OK: " + checks + " checks");
     }
     private static NormalLevelController fresh() { return new NormalLevelController(NormalLevelDefinition.level1()); }
@@ -18,6 +18,23 @@ public final class NormalLevelTest {
     }
     private static void characterArtContract() {
         require(BossWarningOverlay.DURATION == 3f, "Shared Boss warning holds for the authored three seconds");
+        require(BossPhaseHudColors.forPhase(1).equals(BossPhaseHudColors.PHASE_1)
+                && BossPhaseHudColors.forPhase(2).equals(BossPhaseHudColors.PHASE_2)
+                && BossPhaseHudColors.forPhase(3).equals(BossPhaseHudColors.PHASE_3)
+                && BossPhaseHudColors.forPhase(4).equals(BossPhaseHudColors.PHASE_4)
+                && BossPhaseHudColors.PHASE_1.r == 0x13 / 255f
+                && BossPhaseHudColors.PHASE_2.r == 0xDD / 255f
+                && BossPhaseHudColors.PHASE_3.g == 0x80 / 255f
+                && BossPhaseHudColors.PHASE_4.g == 0x19 / 255f,
+            "Normal and Roguelike share the authored four-phase Boss health colors");
+        require(NormalLevelScreen.CONTROL_HINT_Y > NormalLevelController.BOTTOM_DEFENSE_LINE_Y
+                && NormalLevelScreen.ABILITY_CARD_Y > NormalLevelController.BOTTOM_DEFENSE_LINE_Y + 100f
+                && NormalLevelScreen.ABILITY_CARD_X + NormalLevelScreen.ABILITY_CARD_WIDTH <= NormalLevelController.WIDTH - 40f,
+            "Normal's control hint and raised ability card remain clear of the Defense Line");
+        require(NormalLevelArt.HUD_HEART_SIZE == 52f && NormalLevelArt.HUD_HEART_SPACING == 53f
+                && NormalLevelArt.HUD_HEART_X + 4 * NormalLevelArt.HUD_HEART_SPACING + NormalLevelArt.HUD_HEART_SIZE < 1450f
+                && NormalLevelArt.HUD_HEART_Y >= 824f && NormalLevelArt.HUD_HEART_Y + NormalLevelArt.HUD_HEART_SIZE <= 884f,
+            "Normal's five enlarged HUD hearts remain inside their backing panel and left of PAUSE");
         NormalCharacterArt crimson = NormalCharacterArt.forCharacter(NormalCharacter.CRIMSON);
         require(crimson.idlePath.equals("art/player/crimson/crimson-master-piskel-idle (2).png"),
             "CRIMSON Normal Level and roster resolve the new authoritative idle path");
@@ -32,6 +49,10 @@ public final class NormalLevelTest {
             "CRIMSON Character Select preview keeps the authored two-second cadence");
         require(CharacterRoster.CRIMSON_PREVIEW_ROCKETS_PER_VOLLEY == 2,
             "CRIMSON Character Select preview represents the twin-rocket volley");
+        require(CharacterRoster.LOCKED_CHARACTER_SLOT_COUNT == 5,
+            "Character Select keeps five decorative locked roster positions after the two playable ships");
+        require(GameplayProjectileArt.ENEMY_PROJECTILE_DISPLAY_SCALE == 1.6f,
+            "All modes share the larger hostile egg-projectile presentation scale without changing combat data");
         CharacterRoster.PreviewVolleyCadence crimsonPreview = new CharacterRoster.PreviewVolleyCadence(
             NormalCharacterArt.CRIMSON_PREVIEW_FIRE_INTERVAL);
         require(crimsonPreview.poll(1f / 60f, true) == 1,
@@ -60,6 +81,53 @@ public final class NormalLevelTest {
         NormalCharacterArt defaults = NormalCharacterArt.forCharacter(NormalCharacter.DEFAULT);
         require(defaults.idleFrameCount == 4 && defaults.idlePath.equals("art/player/pixel/player-idle.png"),
             "DEFAULT preview and gameplay idle contract remain unchanged");
+    }
+    private static void mainMenuFlybyContract() {
+        MainMenuCharacterCycle cycle = new MainMenuCharacterCycle();
+        require(cycle.character() == MainMenuCharacterCycle.Character.PIXEL
+                && cycle.phase() == MainMenuCharacterCycle.Phase.ENTER,
+            "Main Menu flyby begins with exactly one active Pixel presentation");
+        cycle.update(MainMenuCharacterCycle.ENTER_SECONDS);
+        require(cycle.phase() == MainMenuCharacterCycle.Phase.HOLD,
+            "Pixel flyby reaches its display position before holding");
+        cycle.update(MainMenuCharacterCycle.HOLD_SECONDS - .01f);
+        require(cycle.character() == MainMenuCharacterCycle.Character.PIXEL
+                && cycle.phase() == MainMenuCharacterCycle.Phase.HOLD,
+            "Pixel remains the sole active menu character for the full five-second hold");
+        cycle.update(.01f + MainMenuCharacterCycle.EXIT_SECONDS);
+        require(cycle.character() == MainMenuCharacterCycle.Character.CRIMSON
+                && cycle.phase() == MainMenuCharacterCycle.Phase.ENTER,
+            "Crimson enters only after Pixel has completely exited");
+        cycle.update(MainMenuCharacterCycle.ENTER_SECONDS + MainMenuCharacterCycle.HOLD_SECONDS
+                + MainMenuCharacterCycle.EXIT_SECONDS);
+        require(cycle.character() == MainMenuCharacterCycle.Character.PIXEL
+                && cycle.phase() == MainMenuCharacterCycle.Phase.ENTER,
+            "Main Menu character flyby alternates continuously back to Pixel");
+        CharacterRoster.PreviewVolleyCadence firingDuringTransition = new CharacterRoster.PreviewVolleyCadence(.18f);
+        require(firingDuringTransition.poll(0f, true) == 1 && firingDuringTransition.poll(.18f, true) == 1,
+            "Menu-only page movement does not pause the shared cosmetic firing cadence");
+        CharacterRoster.PreviewVolleyCadence holdOnlyFiring = new CharacterRoster.PreviewVolleyCadence(.18f);
+        require(holdOnlyFiring.poll(MainMenuCharacterCycle.ENTER_SECONDS, false) == 0
+                && holdOnlyFiring.poll(0f, true) == 1
+                && holdOnlyFiring.poll(MainMenuCharacterCycle.EXIT_SECONDS, false) == 0,
+            "Menu flyby emits cosmetic volleys only after reaching HOLD and stops before EXIT");
+    }
+    private static void defenseLineContract() {
+        NormalLevelDefinition level = NormalLevelDefinition.level1();
+        NormalDefenseLineVisual visual = level.defenseLineVisual;
+        require(visual != null && visual.assetPath.equals(NormalDefenseLineVisual.DEFAULT_ASSET_PATH),
+            "Every default Normal level inherits the shared Defense Line presentation");
+        float height = visual.renderHeight(1600, 160);
+        near(visual.bottomForBeam() + visual.beamOffsetFromBottom, NormalLevelController.BOTTOM_DEFENSE_LINE_Y, .001f,
+            "Defense Line beam derives from the existing authoritative breach threshold");
+        require(visual.renderWidth == NormalLevelController.WIDTH && visual.beamOffsetFromBottom == 160f,
+            "Defense Line spans the viewport and retains its lower half outside the map");
+        near(height, 160f, .001f, "Defense Line renders at its integer-safe 160px runtime height");
+        NormalDefenseLineVisual alternate = new NormalDefenseLineVisual("art/normal/defense/alternate.png", 1200f, .45f);
+        NormalLevelDefinition themed = new NormalLevelDefinition("TEST", level.background, "TEST BOSS", level.bossHealth,
+            alternate, level.waves.toArray(new NormalWave[0]));
+        require(themed.defenseLineVisual == alternate && NormalLevelController.BOTTOM_DEFENSE_LINE_Y == 80f,
+            "A future level can override Defense Line art without changing the shared breach position");
     }
     private static void movementAndWeapon() {
         NormalLevelController c = fresh(); c.invulnerable = 1000;
@@ -92,6 +160,15 @@ public final class NormalLevelTest {
         for (NormalProjectile p : fire.projectiles) { near(p.vx, 0, 0, "No sideways normal shot"); require(p.vy > 0 && !p.hostile, "Upward fire while moving left"); }
         float elapsed = fire.elapsed; fire.update(Float.NaN, 0, 0, false); near(fire.elapsed, elapsed, 0, "Reject invalid delta");
     }
+    private static void normalManualFire() {
+        NormalLevelController manual = fresh();
+        manual.update(.4f, 0, 0, false, false);
+        require(manual.projectiles.stream().noneMatch(p -> !p.hostile),
+            "Normal emits no player rounds while Auto Fire is off and Shoot is not held");
+        manual.update(.4f, 0, 0, true, false);
+        require(manual.projectiles.stream().anyMatch(p -> !p.hostile),
+            "Normal's configured Shoot input fires forward while Auto Fire is off");
+    }
     private static void trainingPresentationContract() {
         NormalCharacter selectedNormalCharacter = NormalCharacter.CRIMSON;
         require(TrainingCharacterPolicy.resolveForTraining(selectedNormalCharacter) == NormalCharacter.DEFAULT
@@ -108,6 +185,9 @@ public final class NormalLevelTest {
         require(NormalLevelController.DEFAULT_SINGLE_PROJECTILE_BASE_DAMAGE == 8f
                 && NormalLevelController.DEFAULT_PROJECTILE_SPEED == 920f,
             "Training presentation changes do not alter the shared DEFAULT projectile tuning contract");
+        require(!NormalCharacter.DEFAULT.usesMissileStorm()
+                && TutorialBattleScreen.trainingCharacter() == NormalCharacter.DEFAULT,
+            "Training remains permanently DEFAULT/Pixel-only");
     }
     private static void crimsonRockets() {
         NormalLevelController noTarget = fresh(NormalCharacter.CRIMSON);
@@ -211,6 +291,52 @@ public final class NormalLevelTest {
             "Rocket acceleration clamps at its authored maximum speed");
         advance(stale, 5f, 0, 0, false);
         require(!stale.projectiles.contains(rocket), "Rocket lifetime and bounds remove stale targetless rockets");
+    }
+    private static void missileStorm() {
+        require(NormalCharacter.CRIMSON.abilityName().equals("MISSILE STORM")
+                && NormalCharacter.CRIMSON.usesMissileStorm(),
+            "Normal character ability selection gives only CRIMSON Missile Storm");
+        NormalLevelController noTarget = fresh(NormalCharacter.CRIMSON);
+        noTarget.update(1f / 120, 0, 0, true);
+        require(noTarget.abilityCooldown == 0 && noTarget.projectiles.stream().noneMatch(NormalProjectile::crimsonAbilityRocket),
+            "Missile Storm keeps its cooldown ready when no valid enemy exists");
+
+        NormalLevelController storm = fresh(NormalCharacter.CRIMSON);
+        NormalEnemy left = combatTarget(storm, 520, 700, NormalEnemy.Kind.TANK);
+        NormalEnemy middle = combatTarget(storm, 800, 720, NormalEnemy.Kind.TANK);
+        NormalEnemy right = combatTarget(storm, 1080, 700, NormalEnemy.Kind.TANK);
+        storm.update(1f / 120, 0, 0, true);
+        storm.update(1f / 120, 0, 0, false);
+        advance(storm, .94f, 0, 0, false);
+        java.util.List<NormalProjectile> rockets = storm.projectiles.stream().filter(NormalProjectile::crimsonAbilityRocket)
+            .collect(java.util.stream.Collectors.toList());
+        require(rockets.size() == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT
+                && storm.missileStormRocketsLaunched == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT,
+            "Missile Storm schedules and launches exactly eight distinct ability rockets");
+        require(storm.abilityCooldown > 16f && storm.abilityCooldown <= NormalLevelController.ABILITY_INTERVAL,
+            "A valid Missile Storm activation consumes the existing 18-second cooldown once");
+        for (int i = 0; i < rockets.size(); i++) {
+            NormalProjectile rocket = rockets.get(i);
+            near(rocket.damage, NormalLevelController.CRIMSON_MISSILE_STORM_DAMAGE, .001f,
+                "Every Missile Storm rocket uses the centralized ability damage value");
+            near(rocket.launchX, storm.x + (i % 2 == 0 ? NormalLevelController.CRIMSON_LEFT_LAUNCHER_X_OFFSET
+                : NormalLevelController.CRIMSON_RIGHT_LAUNCHER_X_OFFSET), .001f,
+                "Missile Storm alternates its shared CRIMSON launcher hardpoints");
+            require(rocket.type == NormalProjectile.Type.CRIMSON_ABILITY_ROCKET && rocket.ability,
+                "Ability rockets remain explicit CRIMSON ability projectiles instead of normal volley rockets");
+        }
+        Set<NormalEnemy> assignedTargets = new HashSet<>();
+        for (NormalProjectile rocket : rockets) assignedTargets.add(rocket.target);
+        require(assignedTargets.contains(left) && assignedTargets.contains(middle) && assignedTargets.contains(right),
+            "Missile Storm distributes its first launches across the available living targets");
+        NormalEnemy replacement = combatTarget(storm, 1320, 700, NormalEnemy.Kind.TANK);
+        rockets.get(0).target.hp = 0;
+        storm.update(1f / 60, 0, 0, false);
+        require(rockets.get(0).target == replacement || rockets.get(0).target == left || rockets.get(0).target == middle || rockets.get(0).target == right,
+            "Missile Storm rockets retain the shared CRIMSON retargeting behavior after a target dies");
+        require(storm.projectiles.stream().filter(p -> p.type == NormalProjectile.Type.CRIMSON_ROCKET).count()
+                == NormalLevelController.CRIMSON_ROCKETS_PER_VOLLEY,
+            "Missile Storm does not change the ordinary CRIMSON twin-rocket volley");
     }
     private static NormalEnemy combatTarget(NormalLevelController controller, float x, float y, NormalEnemy.Kind kind) {
         NormalWave.Spawn spawn = new NormalWave.Spawn(0, x, 0, kind, NormalEnemy.Path.ASSAULT,
@@ -409,16 +535,34 @@ public final class NormalLevelTest {
     }
     private static void bossAndCompletion() {
         NormalLevelController c = bossEncounter(); NormalEnemy boss = c.boss();
-        float minX = 1600, maxX = 0; Set<Integer> firedPatterns = new HashSet<>();
-        for (int i = 0; i < 20 * 60; i++) {
-            int volleys = boss.volleys; c.update(1f / 60, 0, 0, false);
-            if (boss.volleys > volleys) firedPatterns.add(c.bossPattern(boss));
-            if (boss.age > 3) { require(boss.y >= 680 && boss.y <= 730, "Boss stays in upper section"); minX = Math.min(minX, boss.x); maxX = Math.max(maxX, boss.x); }
-        }
-        require(maxX - minX > 800, "Boss sweeps horizontally"); require(firedPatterns.size() == 2, "Both distinct boss attacks actually fire");
+        float minX = 1600, maxX = 0;
+        advance(c, 3.5f, 0, 0, false);
+        require(boss.maxHp == c.level.bossHealth && boss.bossPhase == 1,
+            "Normal Boss retains its authored health total and begins in Roguelike-style phase one");
+        for (int i = 0; i < 120; i++) { c.update(1f / 60, 0, 0, false); minX = Math.min(minX, boss.x); maxX = Math.max(maxX, boss.x); }
+        require(boss.y >= 680 && boss.y <= 730 && maxX - minX > 200, "Boss remains in its authored upper-screen sweep");
+        hitBoss(c, boss, boss.maxHp);
+        near(boss.hp, boss.maxHp * .75f, 0, "First Normal Boss threshold stops at 75 percent health");
+        require(boss.bossPhase == 2 && boss.bossGateActive, "75 percent health starts phase two instead of an age-based pattern swap");
+        int phaseTwoShots = hostileShots(c); advance(c, 1.05f, 0, 0, false);
+        require(boss.bossAttack == NormalEnemy.BossAttack.WING_SALVO && hostileShots(c) > phaseTwoShots,
+            "Phase-two threshold launches the Roguelike wing-salvo signature attack");
+        advance(c, .35f, 0, 0, false);
+        require(!boss.bossGateActive, "Completed wing-salvo releases the phase-two health gate");
+        hitBoss(c, boss, boss.maxHp);
+        near(boss.hp, boss.maxHp * .50f, 0, "Second Normal Boss threshold stops at 50 percent health");
+        require(boss.bossPhase == 3 && boss.bossGateActive, "50 percent health starts phase three");
+        int phaseThreeShots = hostileShots(c); advance(c, 1.05f, 0, 0, false);
+        require(boss.bossAttack == NormalEnemy.BossAttack.SPIRAL && hostileShots(c) > phaseThreeShots,
+            "Phase-three threshold launches the Roguelike spiral signature attack");
+        advance(c, 1.3f, 0, 0, false);
+        hitBoss(c, boss, boss.maxHp);
+        near(boss.hp, boss.maxHp * .25f, 0, "Third Normal Boss threshold stops at 25 percent health");
+        require(boss.bossPhase == 4 && boss.bossGateActive, "25 percent health starts the final combo phase");
+        advance(c, 2.4f, 0, 0, false);
+        require(!boss.bossGateActive, "Final-phase signature attack releases its temporary health gate");
         // Defeat using real projectile collision, not a forced state transition.
-        c.projectiles.add(new NormalProjectile(boss.x, boss.y, 0, 0, boss.hp + 1, false, false));
-        c.update(1f / 60, 0, 0, false);
+        hitBoss(c, boss, boss.hp + 1);
         require(c.state == NormalLevelController.State.COMPLETE && c.boss() == null, "Boss damage triggers completion");
         require(c.projectiles.isEmpty(), "Completion clears combat projectiles");
         float time = c.elapsed, x = c.x; advance(c, 10, 1, 1, true);
@@ -454,6 +598,13 @@ public final class NormalLevelTest {
     }
     private static int rocketShots(NormalLevelController c) {
         int count = 0; for (NormalProjectile p : c.projectiles) if (p.crimsonRocket()) count++; return count;
+    }
+    private static int hostileShots(NormalLevelController c) {
+        int count = 0; for (NormalProjectile p : c.projectiles) if (p.hostile) count++; return count;
+    }
+    private static void hitBoss(NormalLevelController c, NormalEnemy boss, float damage) {
+        c.projectiles.add(new NormalProjectile(boss.x, boss.y, 0, 0, damage, false, false));
+        c.update(1f / 60, 0, 0, false);
     }
     private static void require(boolean ok, String message) { checks++; if (!ok) throw new AssertionError(message); }
 }

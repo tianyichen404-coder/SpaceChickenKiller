@@ -80,7 +80,10 @@ public final class NormalRenderSmoke {
                 if (frame == 450) capture = "normal-07-boss-burst";
                 if (frame == 470) {
                     NormalEnemy boss = normal.controller.boss();
-                    normal.controller.projectiles.add(new NormalProjectile(boss.x, boss.y, 0, 0, boss.hp + 1, false, false));
+                    // Phase gates are covered by NormalLevelTest; this render smoke needs only the
+                    // final completion presentation without waiting through every full boss phase.
+                    boss.hp = 1;
+                    normal.controller.projectiles.add(new NormalProjectile(boss.x, boss.y, 0, 0, 1, false, false));
                     normal.controller.update(1f / 60, 0, 0, false);
                     require(normal.controller.state == NormalLevelController.State.COMPLETE, "Real boss hit causes LEVEL COMPLETE");
                 }

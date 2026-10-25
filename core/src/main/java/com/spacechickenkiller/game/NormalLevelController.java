@@ -1,8 +1,10 @@
 package com.spacechickenkiller.game;
 
 import java.util.ArrayList;
+import java.util.HashSet;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Set;
 
 /** Graphics-free, deterministic Normal simulation. It never reads RogueRun or PlayerProgress. */
 public final class NormalLevelController {
@@ -15,6 +17,11 @@ public final class NormalLevelController {
     /** One rocket is intentionally four times a single DEFAULT bullet; the twin volley remains two rockets. */
     public static final float CRIMSON_ROCKET_DAMAGE_MULTIPLIER = 4f;
     public static final float CRIMSON_ROCKET_DAMAGE = CRIMSON_ROCKET_DAMAGE_MULTIPLIER * DEFAULT_SINGLE_PROJECTILE_BASE_DAMAGE;
+    /** Ability rockets use the normal rocket systems at a lower, centralized damage value. */
+    public static final int CRIMSON_MISSILE_STORM_ROCKET_COUNT = 8;
+    public static final float CRIMSON_MISSILE_STORM_LAUNCH_INTERVAL = .12f;
+    public static final float CRIMSON_MISSILE_STORM_DAMAGE_MULTIPLIER = .75f;
+    public static final float CRIMSON_MISSILE_STORM_DAMAGE = CRIMSON_ROCKET_DAMAGE * CRIMSON_MISSILE_STORM_DAMAGE_MULTIPLIER;
     public static final float CRIMSON_ROCKET_INITIAL_SPEED = 200f;
     public static final float CRIMSON_ROCKET_MAX_SPEED = 700f;
     public static final float CRIMSON_ROCKET_ACCELERATION = 500f;
@@ -51,10 +58,11 @@ public final class NormalLevelController {
     public State state = State.PLAYING;
     public LossReason lossReason = LossReason.NONE;
     public float x = WIDTH / 2, y = 145, elapsed, invulnerable, abilityCooldown;
-    public int hp = 5, kills, escaped, spawned, crimsonRocketVolleys;
+    public int hp = 5, kills, escaped, spawned, crimsonRocketVolleys, missileStormRocketsLaunched;
     public final int maxHp = 5;
-    private int waveIndex = -1, nextSpawn, ringsLeft;
-    private float waveTime, waveDelay = 2.2f, fireCooldown, normalWeaponFireVisual, crimsonMuzzleFlashTimer, ringTimer, castX, castY;
+    private int waveIndex = -1, nextSpawn, ringsLeft, missileStormRocketsRemaining;
+    private float waveTime, waveDelay = 2.2f, fireCooldown, normalWeaponFireVisual, crimsonMuzzleFlashTimer, ringTimer, missileStormTimer, castX, castY;
+    private final Set<NormalEnemy> missileStormTargetHistory = new HashSet<>();
     private boolean abilityHeld, bossSpawned, bossWarningPending;
 
     public NormalLevelController(NormalLevelDefinition level) { this(level, NormalCharacter.DEFAULT); }
@@ -62,13 +70,15 @@ public final class NormalLevelController {
         this.level = level; this.character = character == null ? NormalCharacter.DEFAULT : character;
     }
 
-    /** No aim coordinates exist in this API. The normal weapon is always automatic and forward. */
+    /** Compatibility path for deterministic gameplay tests: automatic fire remains enabled. */
     public void update(float dt, float moveX, float moveY, boolean ability) {
+        update(dt, moveX, moveY, true, ability);
+    }
+
+    /** Normal remains forward-fire only; the screen supplies Auto Fire or the configured Shoot key. */
+    public void update(float dt, float moveX, float moveY, boolean shoot, boolean ability) {
         if (state != State.PLAYING || !Float.isFinite(dt) || dt <= 0) return;
-        if (ability && !abilityHeld && abilityCooldown <= 0) {
-            abilityCooldown = ABILITY_INTERVAL; castX = x; castY = y;
-            ringsLeft = 4; ringTimer = 0;
-        }
+        if (ability && !abilityHeld && abilityCooldown <= 0) activateCharacterAbility();
         abilityHeld = ability;
         float length = (float)Math.sqrt(moveX * moveX + moveY * moveY);
         if (length > 1) { moveX /= length; moveY /= length; }
@@ -76,17 +86,36 @@ public final class NormalLevelController {
         float remaining = Math.min(dt, .25f);
         while (remaining > .00001f && state == State.PLAYING) {
             float step = Math.min(remaining, 1f / 120);
-            tick(step, moveX, moveY); remaining -= step;
+            tick(step, moveX, moveY, shoot); remaining -= step;
         }
     }
 
-    private void tick(float dt, float mx, float my) {
+    private void activateCharacterAbility() {
+        if (character.usesMissileStorm()) {
+            // Do not spend the shared cooldown if there is nothing for the rockets to acquire.
+            if (findRocketTarget(x, y) == null) return;
+            abilityCooldown = ABILITY_INTERVAL;
+            missileStormRocketsRemaining = CRIMSON_MISSILE_STORM_ROCKET_COUNT;
+            missileStormRocketsLaunched = 0;
+            missileStormTimer = 0;
+            missileStormTargetHistory.clear();
+            return;
+        }
+        abilityCooldown = ABILITY_INTERVAL; castX = x; castY = y;
+        ringsLeft = 4; ringTimer = 0;
+    }
+
+    private void tick(float dt, float mx, float my, boolean shoot) {
         elapsed += dt;
         x = clamp(x + mx * MOVE_SPEED * dt, PLAYER_SIZE / 2, WIDTH - PLAYER_SIZE / 2);
         y = clamp(y + my * MOVE_SPEED * dt, PLAYER_SIZE / 2, HEIGHT - PLAYER_SIZE / 2);
         invulnerable = Math.max(0, invulnerable - dt);
         abilityCooldown = Math.max(0, abilityCooldown - dt);
-        if (Math.abs(mx) > .0001f && character == NormalCharacter.DEFAULT) {
+        if (!shoot) {
+            normalWeaponFireVisual = 0;
+            crimsonMuzzleFlashTimer = 0;
+            fireCooldown = Math.max(0, fireCooldown);
+        } else if (Math.abs(mx) > .0001f && character == NormalCharacter.DEFAULT) {
             // DEFAULT banking pauses its normal weapon but freezes, rather than accrues,
             // its remaining cadence. Releasing the key can never dump stored shots.
             normalWeaponFireVisual = 0;
@@ -101,7 +130,8 @@ public final class NormalLevelController {
         updateWaves(dt);
         for (NormalEnemy enemy : enemies) {
             enemy.update(dt);
-            if (enemy.canShoot() && enemy.fireCooldown <= 0) fireEnemy(enemy);
+            if (enemy.kind == NormalEnemy.Kind.BOSS) updateBossAttack(enemy, dt);
+            else if (enemy.canShoot() && enemy.fireCooldown <= 0) fireEnemy(enemy);
         }
         updateProjectiles(dt);
         updateRocketSmoke(dt);
@@ -181,6 +211,10 @@ public final class NormalLevelController {
     private void spawn(NormalWave.Spawn entry) { enemies.add(new NormalEnemy(entry, level.bossHealth)); spawned++; }
 
     private void updateAbility(float dt) {
+        if (character.usesMissileStorm()) {
+            updateMissileStorm(dt);
+            return;
+        }
         if (ringsLeft == 0) return;
         ringTimer -= dt;
         if (ringTimer > 0) return;
@@ -190,6 +224,23 @@ public final class NormalLevelController {
             shot(castX, castY, (float)Math.cos(angle) * 880, (float)Math.sin(angle) * 880, 12, false, true);
         }
         ringsLeft--; ringTimer += .12f;
+    }
+
+    private void updateMissileStorm(float dt) {
+        if (missileStormRocketsRemaining == 0) return;
+        missileStormTimer -= dt;
+        if (missileStormTimer > 0) return;
+        NormalEnemy target = findStormTarget(x, y);
+        // A target may die between activation and a scheduled launch; defer instead of firing blind.
+        if (target == null) { missileStormTimer = CRIMSON_MISSILE_STORM_LAUNCH_INTERVAL; return; }
+        boolean leftLauncher = missileStormRocketsLaunched % 2 == 0;
+        float launcherX = leftLauncher ? CRIMSON_LEFT_LAUNCHER_X_OFFSET : CRIMSON_RIGHT_LAUNCHER_X_OFFSET;
+        projectiles.add(NormalProjectile.crimsonAbilityRocket(x + launcherX, y + CRIMSON_LAUNCHER_Y_OFFSET, target));
+        missileStormTargetHistory.add(target);
+        missileStormRocketsLaunched++;
+        missileStormRocketsRemaining--;
+        crimsonMuzzleFlashTimer = CRIMSON_MUZZLE_FLASH_DURATION;
+        missileStormTimer += CRIMSON_MISSILE_STORM_LAUNCH_INTERVAL;
     }
 
     private void fireEnemy(NormalEnemy enemy) {
@@ -202,20 +253,110 @@ public final class NormalLevelController {
         } else if (enemy.kind == NormalEnemy.Kind.TANK) {
             fan(enemy.x, enemy.y - 36, -(float)Math.PI / 2, 5, .22f, 225);
             enemy.fireCooldown = 1.65f;
-        } else if (bossPattern(enemy) == 0) {
-            fan(enemy.x, enemy.y - 60, -(float)Math.PI / 2 + (float)Math.sin(enemy.age) * .28f, 7, .18f, 245);
-            enemy.fireCooldown = 1.05f;
-        } else {
-            for (int port = -1; port <= 1; port += 2) {
-                float px = enemy.x + port * 66;
-                fan(px, enemy.y - 40, aimDown(px, enemy.y - 40), 3, .09f, 330);
-            }
-            enemy.fireCooldown = .65f;
         }
         enemy.volleys++;
     }
 
-    public int bossPattern(NormalEnemy enemy) { return ((int)(Math.max(0, enemy.age - (enemy.entryY - 705) / 125) / 5)) % 2; }
+    /** Normal preserves its authored health total while adopting Roguelike's 75/50/25% phase gates. */
+    public int bossPhase(NormalEnemy enemy) { return enemy.kind == NormalEnemy.Kind.BOSS ? enemy.bossPhase : 0; }
+    private float bossGateForPhase(NormalEnemy boss) {
+        if (boss.bossPhase == 1) return boss.maxHp * .75f;
+        if (boss.bossPhase == 2) return boss.maxHp * .50f;
+        if (boss.bossPhase == 3) return boss.maxHp * .25f;
+        return 0f;
+    }
+    private float bossPatternInterval(NormalEnemy boss) { return boss.bossPhase >= 3 ? 1.05f : 2.1f; }
+    private void updateBossAttack(NormalEnemy boss, float dt) {
+        if (!boss.canShoot()) return;
+        if (boss.bossTransitionTimer > 0f) {
+            boss.bossTransitionTimer -= dt;
+            if (boss.bossTransitionTimer <= 0f) startBossAttack(boss, signatureAttack(boss.bossPhase));
+            return;
+        }
+        boolean active = boss.bossAttack != NormalEnemy.BossAttack.NONE || boss.bossSecondaryAttack != NormalEnemy.BossAttack.NONE;
+        if (active) {
+            if (boss.bossAttack != NormalEnemy.BossAttack.NONE && (boss.bossAttackTimer -= dt) <= 0f)
+                advanceBossAttack(boss, false);
+            if (boss.bossSecondaryAttack != NormalEnemy.BossAttack.NONE && (boss.bossSecondaryAttackTimer -= dt) <= 0f)
+                advanceBossAttack(boss, true);
+            return;
+        }
+        if ((boss.bossAttackTimer -= dt) <= 0f) {
+            if (boss.bossPhase == 4) startBossCombo(boss);
+            else startBossAttack(boss, nextBossAttack(boss));
+        }
+    }
+    private NormalEnemy.BossAttack nextBossAttack(NormalEnemy boss) {
+        NormalEnemy.BossAttack[] cycle = boss.bossPhase == 1
+            ? new NormalEnemy.BossAttack[] { NormalEnemy.BossAttack.RADIAL, NormalEnemy.BossAttack.AIMED_BURST }
+            : boss.bossPhase == 2
+                ? new NormalEnemy.BossAttack[] { NormalEnemy.BossAttack.RADIAL, NormalEnemy.BossAttack.WING_SALVO }
+                : new NormalEnemy.BossAttack[] { NormalEnemy.BossAttack.RADIAL, NormalEnemy.BossAttack.WING_SALVO, NormalEnemy.BossAttack.SPIRAL };
+        return cycle[boss.bossAttackIndex++ % cycle.length];
+    }
+    private NormalEnemy.BossAttack signatureAttack(int phase) { return phase == 2 ? NormalEnemy.BossAttack.WING_SALVO : NormalEnemy.BossAttack.SPIRAL; }
+    private void startBossAttack(NormalEnemy boss, NormalEnemy.BossAttack attack) {
+        boss.bossAttack = attack; boss.bossSecondaryAttack = NormalEnemy.BossAttack.NONE;
+        boss.bossAttackStep = 0; boss.bossAttackTimer = 0f;
+        advanceBossAttack(boss, false);
+    }
+    private void startBossCombo(NormalEnemy boss) {
+        NormalEnemy.BossAttack[][] cycle = {
+            { NormalEnemy.BossAttack.SPIRAL, NormalEnemy.BossAttack.AIMED_BURST },
+            { NormalEnemy.BossAttack.RADIAL, NormalEnemy.BossAttack.WING_SALVO },
+            { NormalEnemy.BossAttack.SPIRAL, NormalEnemy.BossAttack.WING_SALVO },
+            { NormalEnemy.BossAttack.RADIAL, NormalEnemy.BossAttack.AIMED_BURST }
+        };
+        NormalEnemy.BossAttack[] pair = cycle[boss.bossAttackIndex++ % cycle.length];
+        boss.bossAttack = pair[0]; boss.bossSecondaryAttack = pair[1];
+        boss.bossAttackStep = boss.bossSecondaryAttackStep = 0;
+        boss.bossAttackTimer = boss.bossSecondaryAttackTimer = 0f;
+        advanceBossAttack(boss, false); advanceBossAttack(boss, true);
+    }
+    private void advanceBossAttack(NormalEnemy boss, boolean secondary) {
+        NormalEnemy.BossAttack attack = secondary ? boss.bossSecondaryAttack : boss.bossAttack;
+        int step = secondary ? boss.bossSecondaryAttackStep : boss.bossAttackStep;
+        switch (attack) {
+            case RADIAL:
+                fireBossRadial(boss, 16 + (boss.bossPhase == 4 ? 5 : 0), 220 + (boss.bossPhase == 4 ? 20 : 0), 0f);
+                finishBossAttack(boss, secondary); break;
+            case AIMED_BURST:
+                float aim = aimDown(boss.x, boss.y);
+                for (int i = -1; i <= 1; i++) fireEnemyShot(boss.x, boss.y, aim + i * .13f, 330f);
+                finishBossAttack(boss, secondary); break;
+            case WING_SALVO:
+                fireBossWing(boss, aimDown(boss.x, boss.y));
+                if (++step < 2) setBossAttackState(boss, secondary, attack, step, .25f); else finishBossAttack(boss, secondary);
+                break;
+            case SPIRAL:
+                fireBossRadial(boss, 11, 235f, step * .157f);
+                if (++step < 5) setBossAttackState(boss, secondary, attack, step, .24f); else finishBossAttack(boss, secondary);
+                break;
+            case NONE:
+            default: break;
+        }
+    }
+    private void fireBossRadial(NormalEnemy boss, int count, float speed, float offset) {
+        for (int i = 0; i < count; i++) fireEnemyShot(boss.x, boss.y, offset + i * ((float)Math.PI * 2f / count), speed);
+    }
+    private void fireBossWing(NormalEnemy boss, float aim) {
+        for (int i = -3; i <= 3; i++) fireEnemyShot(boss.x, boss.y, aim + i * .16f, 300f);
+    }
+    private void fireEnemyShot(float x, float y, float angle, float speed) {
+        shot(x, y, (float)Math.cos(angle) * speed, (float)Math.sin(angle) * speed, 1f, true, false);
+    }
+    private void setBossAttackState(NormalEnemy boss, boolean secondary, NormalEnemy.BossAttack attack, int step, float timer) {
+        if (secondary) { boss.bossSecondaryAttack = attack; boss.bossSecondaryAttackStep = step; boss.bossSecondaryAttackTimer = timer; }
+        else { boss.bossAttack = attack; boss.bossAttackStep = step; boss.bossAttackTimer = timer; }
+    }
+    private void finishBossAttack(NormalEnemy boss, boolean secondary) {
+        if (secondary) boss.bossSecondaryAttack = NormalEnemy.BossAttack.NONE;
+        else boss.bossAttack = NormalEnemy.BossAttack.NONE;
+        if (boss.bossAttack == NormalEnemy.BossAttack.NONE && boss.bossSecondaryAttack == NormalEnemy.BossAttack.NONE) {
+            boss.bossAttackTimer = bossPatternInterval(boss);
+            if (boss.bossGateActive) boss.bossGateActive = false;
+        }
+    }
     private float aimDown(float fromX, float fromY) {
         // Gunner/Boss aim within the forward hemisphere, even if a pilot flies above them.
         return -(float)Math.PI / 2 + clamp((float)Math.atan2(x - fromX, Math.max(100, fromY - y)), -1.05f, 1.05f);
@@ -231,10 +372,21 @@ public final class NormalLevelController {
     }
 
     private NormalEnemy findRocketTarget(float fromX, float fromY) {
+        return findRocketTarget(fromX, fromY, null);
+    }
+
+    private NormalEnemy findStormTarget(float fromX, float fromY) {
+        NormalEnemy target = findRocketTarget(fromX, fromY, missileStormTargetHistory);
+        if (target != null) return target;
+        missileStormTargetHistory.clear();
+        return findRocketTarget(fromX, fromY, null);
+    }
+
+    private NormalEnemy findRocketTarget(float fromX, float fromY, Set<NormalEnemy> excluded) {
         NormalEnemy best = null;
         float bestDistanceSquared = Float.MAX_VALUE;
         for (NormalEnemy enemy : enemies) {
-            if (!validRocketTarget(enemy, fromY)) continue;
+            if (!validRocketTarget(enemy, fromY) || (excluded != null && excluded.contains(enemy))) continue;
             float dx = enemy.x - fromX, dy = enemy.y - fromY;
             float distanceSquared = dx * dx + dy * dy;
             if (distanceSquared < bestDistanceSquared) { best = enemy; bestDistanceSquared = distanceSquared; }
@@ -293,14 +445,38 @@ public final class NormalLevelController {
     }
 
     private void damageEnemy(NormalEnemy enemy, float requestedDamage) {
-        float actualDamage = Math.min(Math.max(0, requestedDamage), Math.max(0, enemy.hp));
+        float requested = Math.min(Math.max(0, requestedDamage), Math.max(0, enemy.hp));
+        float actualDamage = enemy.kind == NormalEnemy.Kind.BOSS ? damageBoss(enemy, requested) : requested;
         if (actualDamage <= 0) return;
-        enemy.hp -= actualDamage;
+        if (enemy.kind != NormalEnemy.Kind.BOSS) enemy.hp -= actualDamage;
         enemy.hitFlash = .09f;
         if (damageNumbers.size() >= MAX_DAMAGE_NUMBERS) damageNumbers.remove(0);
         // Cycle a tiny lateral offset so simultaneous impact labels remain legible.
         float offsetX = ((damageNumbers.size() % 3) - 1) * 10f;
         damageNumbers.add(new DamageNumber(enemy.x + offsetX, enemy.y + enemy.radius + 8f, actualDamage));
+    }
+
+    /** Keeps Normal's authored HP value while using Roguelike-style percentage gates and phase handoffs. */
+    private float damageBoss(NormalEnemy boss, float damage) {
+        float before = boss.hp;
+        if (boss.bossGateActive) {
+            boss.hp = Math.max(boss.bossGateFloor, boss.hp - damage);
+            return before - boss.hp;
+        }
+        float nextHealth = boss.hp - damage;
+        float gate = bossGateForPhase(boss);
+        if (gate > 0f && nextHealth <= gate) {
+            boss.hp = gate;
+            boss.bossGateFloor = gate;
+            boss.bossGateActive = true;
+            boss.bossTransitionTimer = 1f;
+            boss.bossPhase++;
+            boss.bossAttack = boss.bossSecondaryAttack = NormalEnemy.BossAttack.NONE;
+            boss.bossAttackTimer = boss.bossSecondaryAttackTimer = 0f;
+            return before - boss.hp;
+        }
+        boss.hp = nextHealth;
+        return before - boss.hp;
     }
 
     private void updateProjectiles(float dt) {

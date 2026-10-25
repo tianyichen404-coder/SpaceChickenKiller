@@ -15,11 +15,14 @@ final class NormalLevelArt implements Disposable {
     private final List<Texture> textures = new ArrayList<>();
     private static final int PLAYER_FRAME_WIDTH = 40, PLAYER_FRAME_HEIGHT = 48;
     static final float PLAYER_RENDER_WIDTH = 80f, PLAYER_RENDER_HEIGHT = 96f;
+    /** Normal HUD only: five enlarged hearts fit inside the top-right backing panel, left of PAUSE. */
+    static final float HUD_HEART_X = 1182f, HUD_HEART_Y = 830f, HUD_HEART_SIZE = 52f, HUD_HEART_SPACING = 53f;
     /** Primary rocket component; detached source smoke remains code-driven. */
     private static final float CRIMSON_ROCKET_RENDER_HEIGHT = 44f;
     private static final float CRIMSON_ROCKET_RENDER_WIDTH = CRIMSON_ROCKET_RENDER_HEIGHT
         * NormalCharacterArt.CRIMSON_ROCKET_SOURCE_WIDTH / NormalCharacterArt.CRIMSON_ROCKET_SOURCE_HEIGHT;
-    private TextureRegion background, mirroredBackground, heart, fullHeart, emptyHeart;
+    private TextureRegion background, mirroredBackground, defenseLine, heart, fullHeart, emptyHeart;
+    private final NormalDefenseLineVisual defenseLineVisual;
     private TextureRegion crimsonRocket, crimsonMuzzleFlash;
     private Animation<TextureRegion> idleAnimation, leftAnimation, rightAnimation, shootAnimation, hitAnimation, destroyAnimation;
     private final EnemyExhaustArt[] exhaust = new EnemyExhaustArt[4];
@@ -27,6 +30,7 @@ final class NormalLevelArt implements Disposable {
 
     NormalLevelArt(NormalLevelDefinition definition, NormalCharacter character) {
         try {
+            defenseLineVisual = definition.defenseLineVisual;
             NormalCharacterArt playerArt = NormalCharacterArt.forCharacter(character);
             idleAnimation = pixelAnimation(playerArt.idlePath, NormalCharacterArt.IDLE_FRAME_DURATION,
                 playerArt.idleFrameCount, Animation.PlayMode.LOOP);
@@ -50,6 +54,7 @@ final class NormalLevelArt implements Disposable {
             for (int i = 0; i < enemies.length; i++) exhaust[i] = new EnemyExhaustArt(enemies[i], i);
             background = load(definition.background);
             mirroredBackground = new TextureRegion(background); mirroredBackground.flip(false, true);
+            defenseLine = new TextureRegion(pixelTexture(defenseLineVisual.assetPath));
             heart = load("art/shared/pickups/heart_pickup.png");
             fullHeart = load("ui/hud/heart_full.png"); emptyHeart = load("ui/hud/heart_empty.png");
         } catch (RuntimeException error) { dispose(); throw error; }
@@ -91,6 +96,13 @@ final class NormalLevelArt implements Disposable {
         for (int i = 0; i < 2; i++) batch.draw(((tile + i) & 1) == 0 ? background : mirroredBackground,
             0, i * height - offset, 1600, height);
         batch.setColor(Color.WHITE);
+    }
+    /** Battlefield layer only: the top-edge beam shares the breach threshold used by gameplay. */
+    void defenseLine(SpriteBatch batch) {
+        float height = defenseLineVisual.renderHeight(defenseLine.getRegionWidth(), defenseLine.getRegionHeight());
+        float bottom = defenseLineVisual.bottomForBeam();
+        batch.draw(defenseLine, (NormalLevelController.WIDTH - defenseLineVisual.renderWidth) * .5f,
+            bottom, defenseLineVisual.renderWidth, height);
     }
     void player(SpriteBatch batch, NormalLevelController run, float horizontalMovement, float hitStateTime, float destroyStateTime) {
         Animation<TextureRegion> animation;
@@ -137,7 +149,8 @@ final class NormalLevelArt implements Disposable {
             1, 1, rocket.renderRotationDegrees());
     }
     void health(SpriteBatch batch, int hp, int maxHp) {
-        for (int i = 0; i < maxHp; i++) batch.draw(i < hp ? fullHeart : emptyHeart, 1190 + i * 43, 838, 36, 36);
+        for (int i = 0; i < maxHp; i++) batch.draw(i < hp ? fullHeart : emptyHeart,
+            HUD_HEART_X + i * HUD_HEART_SPACING, HUD_HEART_Y, HUD_HEART_SIZE, HUD_HEART_SIZE);
     }
     @Override public void dispose() { for (Texture texture : textures) texture.dispose(); textures.clear(); }
 }

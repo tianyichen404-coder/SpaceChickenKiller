@@ -38,10 +38,10 @@ final class RogueUpgradeOverlay {
             float x = 215f + i * 415f;
             Color rarity = rarityColor(upgrade.rarity);
             text(batch, small, "0" + (i + 1) + "  /  FLIGHT SYSTEM", x, 530f, rarity);
-            text(batch, normal, upgrade.title.toUpperCase(), x, 476f, Color.WHITE);
+            text(batch, normal, upgrade.titleFor(run.character).toUpperCase(), x, 476f, Color.WHITE);
             text(batch, small, upgrade.rarity.label, x, 443f, rarity);
             small.setColor(.7f, .8f, .88f, 1f);
-            small.draw(batch, upgrade.description, x, 408f, 340f, Align.left, true);
+            small.draw(batch, upgrade.descriptionFor(run.character), x, 408f, 340f, Align.left, true);
             String rank = upgrade == RogueRun.Upgrade.REPAIR ? "RESTORE 2 HEARTS"
                 : upgrade.limit == 1 ? "UNLOCK" : "RANK " + run.rank(upgrade) + " -> " + (run.rank(upgrade) + 1);
             text(batch, small, rank, x, 334f, rarity);

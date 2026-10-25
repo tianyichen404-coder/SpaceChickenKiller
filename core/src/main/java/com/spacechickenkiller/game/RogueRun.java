@@ -16,7 +16,7 @@ public final class RogueRun {
     private static final float HEART_DROP_CHANCE = .07f;
     public enum State { PLAYING, UPGRADE, PAUSED, WON, LOST }
     public enum Kind { CHASER, SHOOTER, TANK, BOSS }
-    enum ProjectileType { DEFAULT_BOLT, CRIMSON_ROCKET, ROGUE_HOMING_MISSILE, ABILITY_SHOT, HOSTILE }
+    enum ProjectileType { DEFAULT_BOLT, CRIMSON_ROCKET, CRIMSON_ABILITY_ROCKET, ROGUE_HOMING_MISSILE, ABILITY_SHOT, HOSTILE }
     enum BossAttack { NONE, RADIAL, AIMED_BURST, WING_SALVO, SPIRAL }
     public enum Rarity {
         COMMON("COMMON", .263f, .820f, .478f), RARE("RARE", 1f, .624f, .263f), LEGENDARY("LEGENDARY", 1f, .271f, .271f);
@@ -61,6 +61,27 @@ public final class RogueRun {
         WINGMAN_DRONE("Wingman Drone", "Deploy a drone that automatically attacks nearby enemies.", 1, Rarity.LEGENDARY);
         public final String title, description; public final int limit; public final Rarity rarity;
         Upgrade(String title, String description, int limit, Rarity rarity) { this.title = title; this.description = description; this.limit = limit; this.rarity = rarity; }
+        String titleFor(NormalCharacter character) {
+            if (!character.usesMissileStorm()) return title;
+            switch (this) {
+                case ABILITY: return "Ability Reactor";
+                case BARRAGE_VELOCITY: return "Missile Velocity";
+                case BARRAGE_PIERCE: return "Missile Piercer";
+                case TWIN_BARRAGE: return "Storm Cadence";
+                default: return title;
+            }
+        }
+        String descriptionFor(NormalCharacter character) {
+            if (!character.usesMissileStorm()) return description;
+            switch (this) {
+                case ABILITY: return "Reduce Ability cooldown by 15%";
+                case BARRAGE_VELOCITY: return "+20% Missile Storm rocket speed";
+                case BARRAGE_PIERCE: return "+1 Missile Storm penetration";
+                case KILL_RECHARGE: return "Kills recharge your Ability.";
+                case TWIN_BARRAGE: return "Missile Storm launches 20% faster.";
+                default: return description;
+            }
+        }
     }
     static final class Enemy {
         final int id; final Kind kind; float x, y, hp, maxHp, radius, speed, fire = 2, warning = 1.2f;
@@ -71,11 +92,11 @@ public final class RogueRun {
         Enemy(int id, Kind kind, float x, float y, float hp, float radius, float speed) { this.id=id; this.kind=kind; this.x=x; this.y=y; this.hp=this.maxHp=hp; this.radius=radius; this.speed=speed; }
     }
     static final class Shot {
-        float x,y,vx,vy,life=1.8f,damage,headingRadians,speed,flightAge,smokeTimer; int hitsLeft, bounces; boolean hostile, abilityShot, homing;
+        float x,y,vx,vy,life=1.8f,damage,headingRadians,speed,flightAge,smokeTimer; final float launchX,launchY; int hitsLeft, bounces; boolean hostile, abilityShot, homing;
         ProjectileType type;
         Enemy target;
         final Set<Integer> hitIds = new HashSet<>();
-        Shot(float x,float y,float angle,float speed,float damage,int hits,boolean hostile) { this.x=x;this.y=y;this.headingRadians=angle;this.speed=speed;vx=(float)Math.cos(angle)*speed;vy=(float)Math.sin(angle)*speed;this.damage=damage;hitsLeft=hits;this.hostile=hostile;type=hostile?ProjectileType.HOSTILE:ProjectileType.DEFAULT_BOLT;if(hostile)life=7; }
+        Shot(float x,float y,float angle,float speed,float damage,int hits,boolean hostile) { this.x=this.launchX=x;this.y=this.launchY=y;this.headingRadians=angle;this.speed=speed;vx=(float)Math.cos(angle)*speed;vy=(float)Math.sin(angle)*speed;this.damage=damage;hitsLeft=hits;this.hostile=hostile;type=hostile?ProjectileType.HOSTILE:ProjectileType.DEFAULT_BOLT;if(hostile)life=7; }
     }
     enum PickupType { XP, HEART, RUN_COIN }
     static final class Pickup { float x,y,age; final PickupType type; final int value; Pickup(float x,float y,PickupType type,int value){this.x=x;this.y=y;this.type=type;this.value=value;} }
@@ -90,8 +111,9 @@ public final class RogueRun {
     private final Random random; private final Set<Upgrade> allowedUpgrades; private final int[] ranks=new int[Upgrade.values().length]; private final PickupCollection pickupCollectionScratch=new PickupCollection(); private int nextId;
     final NormalCharacter character;
     State state=State.PLAYING; float x=ARENA_W/2,y=ARENA_H/2,angle=(float)Math.PI/2;
-    float elapsed,invulnerable,fireCooldown,abilityCooldown,spawnCooldown=1.5f,killMomentumTime,reactiveArmorCooldown,twinBarrageTimer=-2f,homingMissileCooldown,droneCooldown,weaponVisualTimer,crimsonMuzzleFlashTimer,lateralMovement;
-    int hp=5,maxHp=5,kills,level=1,xp,runCoins,rerollsUsed; boolean bossSpawned, bossWarningPending, secondChanceConsumed; private boolean abilityHeld;
+    float elapsed,invulnerable,fireCooldown,abilityCooldown,spawnCooldown=1.5f,killMomentumTime,reactiveArmorCooldown,twinBarrageTimer=-2f,homingMissileCooldown,droneCooldown,weaponVisualTimer,crimsonMuzzleFlashTimer,lateralMovement,missileStormLaunchTimer;
+    int hp=5,maxHp=5,kills,level=1,xp,runCoins,rerollsUsed,missileStormRocketsRemaining,missileStormRocketsLaunched; boolean bossSpawned, bossWarningPending, secondChanceConsumed; private boolean abilityHeld;
+    private final Set<Integer> missileStormTargetHistory = new HashSet<>();
     public RogueRun(long seed){this(seed,NormalCharacter.DEFAULT);}
     public RogueRun(long seed,NormalCharacter character){this(seed,character,EnumSet.allOf(Upgrade.class));}
     /** Training can constrain only the choice pool while retaining the real progression/rank implementation. */
@@ -106,12 +128,17 @@ public final class RogueRun {
     boolean isCrimsonMuzzleFlashActive(){return crimsonMuzzleFlashTimer>0;}
     boolean isDefaultWeaponVisualActive(){return weaponVisualTimer>0;}
     public float abilityInterval(){return 18f*(float)Math.pow(.85,rank(Upgrade.ABILITY));}
+    public String abilityName(){return character.abilityName();}
     public void togglePause(){if(state==State.PLAYING)state=State.PAUSED;else if(state==State.PAUSED)state=State.PLAYING;} public void pause(){if(state==State.PLAYING)state=State.PAUSED;}
     public void update(float dt,float mx,float my,boolean shoot,boolean ability){update(dt,mx,my,shoot,ability,0,0,Float.MAX_VALUE,Float.MAX_VALUE,1);}
     public void update(float dt,float mx,float my,boolean shoot,boolean ability,float cx,float cy,float vw,float vh,float zoom){
         if(state!=State.PLAYING||dt<=0||!Float.isFinite(dt))return; dt=Math.min(dt,1f/30); elapsed+=dt; invulnerable=Math.max(0,invulnerable-dt); fireCooldown-=dt; abilityCooldown=Math.max(0,abilityCooldown-dt); killMomentumTime=Math.max(0,killMomentumTime-dt); reactiveArmorCooldown=Math.max(0,reactiveArmorCooldown-dt); twinBarrageTimer-=dt; homingMissileCooldown-=dt; droneCooldown-=dt; weaponVisualTimer=Math.max(0,weaponVisualTimer-dt);crimsonMuzzleFlashTimer=Math.max(0,crimsonMuzzleFlashTimer-dt);
         float len=(float)Math.sqrt(mx*mx+my*my),speed=330*(1+.12f*rank(Upgrade.SPEED)); if(len>0){float unitX=mx/len,unitY=my/len;x+=unitX*speed*dt;y+=unitY*speed*dt;lateralMovement=unitX*(float)Math.sin(angle)-unitY*(float)Math.cos(angle);}else lateralMovement=0;x=clamp(x,28,ARENA_W-28);y=clamp(y,28,ARENA_H-28);
-        if(shoot&&fireCooldown<=0&&fireNormalVolley()){fireCooldown=fireInterval();} if(ability&&!abilityHeld&&abilityCooldown<=0)castBarrage(false); abilityHeld=ability; if(twinBarrageTimer<=0&&twinBarrageTimer>-1){twinBarrageTimer=-2;castBarrage(true);}
+        if(shoot&&fireCooldown<=0&&fireNormalVolley()){fireCooldown=fireInterval();}
+        if(ability&&!abilityHeld&&abilityCooldown<=0)activateCharacterAbility();
+        abilityHeld=ability;
+        if(twinBarrageTimer<=0&&twinBarrageTimer>-1){twinBarrageTimer=-2;castBarrage(true);}
+        updateMissileStorm(dt);
         if(rank(Upgrade.HOMING_MISSILE)>0&&homingMissileCooldown<=0&&nearestVisibleEnemy(cx,cy,vw,vh,zoom)!=null){Shot s=addShot(angle,false,x,y,700,damage()*1.4f,2);s.type=ProjectileType.ROGUE_HOMING_MISSILE;s.homing=true;s.life=4;homingMissileCooldown=4;}
         if(rank(Upgrade.WINGMAN_DRONE)>0&&droneCooldown<=0&&nearestVisibleEnemy(cx,cy,vw,vh,zoom)!=null){float da=elapsed*1.7f;Shot s=addShot(da,false,x+(float)Math.cos(da)*58,y+(float)Math.sin(da)*58,900,damage()*.5f,1);s.homing=true;s.life=2.5f;droneCooldown=.65f;}
         if(!bossSpawned&&elapsed>=BOSS_TIME){bossSpawned=true;bossWarningPending=true;spawn(Kind.BOSS);} spawnCooldown-=dt;if(spawnCooldown<=0&&enemies.size()<65){int n=bossSpawned?1:1+sector()/2;for(int i=0;i<n;i++){int roll=random.nextInt(100);spawn(elapsed>100&&roll<18?Kind.TANK:elapsed>35&&roll<45?Kind.SHOOTER:Kind.CHASER);}spawnCooldown=bossSpawned?3:Math.max(.75f,1.8f-elapsed/300);}
@@ -135,7 +162,13 @@ public final class RogueRun {
         if(rank(Upgrade.REAR_CANNON)>0){float rear=angle+(float)Math.PI;fireCrimsonRocket(rear,NormalLevelController.CRIMSON_LEFT_LAUNCHER_X_OFFSET,NormalLevelController.CRIMSON_LAUNCHER_Y_OFFSET,target);fireCrimsonRocket(rear,NormalLevelController.CRIMSON_RIGHT_LAUNCHER_X_OFFSET,NormalLevelController.CRIMSON_LAUNCHER_Y_OFFSET,target);}
         crimsonMuzzleFlashTimer=NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION;return true;
     }
-    private void fireCrimsonRocket(float heading,float localX,float localY,Enemy target){float[] muzzle=PlayerWeaponHardpoints.rotated(x,y,heading,localX,localY);float speed=NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED*(1+.20f*rank(Upgrade.HYPER_VELOCITY));Shot rocket=addShot(heading,false,muzzle[0],muzzle[1],speed,damage(),1+rank(Upgrade.PIERCE));rocket.type=ProjectileType.CRIMSON_ROCKET;rocket.target=target;rocket.life=NormalLevelController.CRIMSON_ROCKET_LIFETIME*(1+.25f*rank(Upgrade.EXTENDED_BARREL));rocket.smokeTimer=0;configurePlayerShot(rocket,false);}
+    private void fireCrimsonRocket(float heading,float localX,float localY,Enemy target){fireCrimsonRocket(heading,localX,localY,target,ProjectileType.CRIMSON_ROCKET,1f,false);}
+    private void fireCrimsonRocket(float heading,float localX,float localY,Enemy target,ProjectileType type,float damageMultiplier,boolean abilityRocket){float[] muzzle=PlayerWeaponHardpoints.rotated(x,y,heading,localX,localY);float speed=NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED*crimsonRocketSpeedMultiplier(abilityRocket);Shot rocket=addShot(heading,false,muzzle[0],muzzle[1],speed,damage()*damageMultiplier,1+rank(Upgrade.PIERCE)+(abilityRocket?rank(Upgrade.BARRAGE_PIERCE):0));rocket.type=type;rocket.target=target;rocket.life=NormalLevelController.CRIMSON_ROCKET_LIFETIME*(1+.25f*rank(Upgrade.EXTENDED_BARREL));rocket.smokeTimer=0;configurePlayerShot(rocket,abilityRocket);}
+    private void activateCharacterAbility(){if(character.usesMissileStorm()){if(nearestEnemy(x,y,new HashSet<Integer>())==null)return;abilityCooldown=abilityInterval();missileStormRocketsRemaining=NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT;missileStormRocketsLaunched=0;missileStormLaunchTimer=0;missileStormTargetHistory.clear();return;}castBarrage(false);}
+    private void updateMissileStorm(float dt){if(!character.usesMissileStorm()||missileStormRocketsRemaining==0)return;missileStormLaunchTimer-=dt;if(missileStormLaunchTimer>0)return;Enemy target=stormTarget();if(target==null){missileStormLaunchTimer=missileStormLaunchInterval();return;}boolean left=missileStormRocketsLaunched%2==0;fireCrimsonRocket(angle,left?NormalLevelController.CRIMSON_LEFT_LAUNCHER_X_OFFSET:NormalLevelController.CRIMSON_RIGHT_LAUNCHER_X_OFFSET,NormalLevelController.CRIMSON_LAUNCHER_Y_OFFSET,target,ProjectileType.CRIMSON_ABILITY_ROCKET,NormalLevelController.CRIMSON_MISSILE_STORM_DAMAGE_MULTIPLIER,true);missileStormTargetHistory.add(target.id);missileStormRocketsLaunched++;missileStormRocketsRemaining--;crimsonMuzzleFlashTimer=NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION;missileStormLaunchTimer+=missileStormLaunchInterval();}
+    private Enemy stormTarget(){Enemy target=nearestEnemy(x,y,missileStormTargetHistory);if(target!=null)return target;missileStormTargetHistory.clear();return nearestEnemy(x,y,missileStormTargetHistory);}
+    private float missileStormLaunchInterval(){return NormalLevelController.CRIMSON_MISSILE_STORM_LAUNCH_INTERVAL*(rank(Upgrade.TWIN_BARRAGE)>0?.8f:1f);}
+    private float crimsonRocketSpeedMultiplier(boolean abilityRocket){return (1+.20f*rank(Upgrade.HYPER_VELOCITY))*(abilityRocket?1+.20f*rank(Upgrade.BARRAGE_VELOCITY):1f);}
     private void castBarrage(boolean twin){int count=36;for(int i=0;i<count;i++){Shot shot=addShot(i*(float)Math.PI/18,false,x,y,projectileSpeed(true),damage()*2,3+rank(Upgrade.PIERCE)+rank(Upgrade.BARRAGE_PIERCE));shot.type=ProjectileType.ABILITY_SHOT;configurePlayerShot(shot,true);}if(!twin){abilityCooldown=abilityInterval();if(rank(Upgrade.TWIN_BARRAGE)>0)twinBarrageTimer=.35f;}}
     private float projectileSpeed(boolean abilityShot){return (abilityShot?760*(1+.20f*rank(Upgrade.BARRAGE_VELOCITY)):940*(1+.20f*rank(Upgrade.HYPER_VELOCITY)));}
     float playerProjectileSpeed(){return projectileSpeed(false);}
@@ -152,12 +185,12 @@ public final class RogueRun {
     private void fireBossRadial(Enemy boss,int count,float speed,float offset){for(int i=0;i<count;i++)addShot(offset+i*((float)Math.PI*2/count),true,boss.x,boss.y,speed,1,1);}
     private void fireBossWing(Enemy boss,float aim){for(int i=-3;i<=3;i++)addShot(aim+i*.16f,true,boss.x,boss.y,300,1,1);}
     private void finishBossAttack(Enemy boss,boolean secondary){if(secondary)boss.bossSecondaryAttack=BossAttack.NONE;else boss.bossAttack=BossAttack.NONE;if(boss.bossAttack==BossAttack.NONE&&boss.bossSecondaryAttack==BossAttack.NONE){boss.bossAttackTimer=bossPatternInterval(boss);if(boss.bossGateActive)boss.bossGateActive=false;}}
-    private void updateShots(float dt){for(Iterator<Shot>it=shots.iterator();it.hasNext();){Shot s=it.next();float ox=s.x,oy=s.y;s.flightAge+=dt;if(s.type==ProjectileType.CRIMSON_ROCKET)updateCrimsonRocket(s,dt);else if(s.homing&&!s.hostile)updateUpgradeHoming(s,dt);s.x+=s.vx*dt;s.y+=s.vy*dt;s.life-=dt;if(s.hostile){if(segmentHits(ox,oy,s.x,s.y,x,y,25)){hurt();s.life=0;}}else{for(Enemy e:enemies){if(e.warning>0||e.hp<=0||s.hitIds.contains(e.id))continue;if(segmentHits(ox,oy,s.x,s.y,e.x,e.y,e.radius+4)){hitEnemy(s,e);if(s.life<=0)break;}}}if(s.life<=0||s.x<-100||s.y<-100||s.x>ARENA_W+100||s.y>ARENA_H+100)it.remove();}}
+    private void updateShots(float dt){for(Iterator<Shot>it=shots.iterator();it.hasNext();){Shot s=it.next();float ox=s.x,oy=s.y;s.flightAge+=dt;if(s.type==ProjectileType.CRIMSON_ROCKET||s.type==ProjectileType.CRIMSON_ABILITY_ROCKET)updateCrimsonRocket(s,dt);else if(s.homing&&!s.hostile)updateUpgradeHoming(s,dt);s.x+=s.vx*dt;s.y+=s.vy*dt;s.life-=dt;if(s.hostile){if(segmentHits(ox,oy,s.x,s.y,x,y,25)){hurt();s.life=0;}}else{for(Enemy e:enemies){if(e.warning>0||e.hp<=0||s.hitIds.contains(e.id))continue;if(segmentHits(ox,oy,s.x,s.y,e.x,e.y,e.radius+4)){hitEnemy(s,e);if(s.life<=0)break;}}}if(s.life<=0||s.x<-100||s.y<-100||s.x>ARENA_W+100||s.y>ARENA_H+100)it.remove();}}
     private void updateUpgradeHoming(Shot shot,float dt){Enemy target=nearestEnemy(shot.x,shot.y,shot.hitIds);if(target==null)return;float speed=(float)Math.sqrt(shot.vx*shot.vx+shot.vy*shot.vy),wanted=(float)Math.atan2(target.y-shot.y,target.x-shot.x);shot.vx+=(float)Math.cos(wanted)*speed*.12f;shot.vy+=(float)Math.sin(wanted)*speed*.12f;float length=(float)Math.sqrt(shot.vx*shot.vx+shot.vy*shot.vy);shot.vx=shot.vx/length*speed;shot.vy=shot.vy/length*speed;shot.headingRadians=(float)Math.atan2(shot.vy,shot.vx);}
     private void updateCrimsonRocket(Shot rocket,float dt){
         if(!validRocketTarget(rocket.target))rocket.target=nearestEnemy(rocket.x,rocket.y,rocket.hitIds);
         if(rocket.target!=null&&rocket.flightAge>=NormalLevelController.CRIMSON_ROCKET_GUIDANCE_DELAY){float wanted=(float)Math.atan2(rocket.target.y-rocket.y,rocket.target.x-rocket.x);float difference=wrapAngle(wanted-rocket.headingRadians);float maxTurn=(float)Math.toRadians(NormalLevelController.CRIMSON_ROCKET_TURN_RATE_DEGREES)*dt;rocket.headingRadians=wrapAngle(rocket.headingRadians+clamp(difference,-maxTurn,maxTurn));}
-        float maxSpeed=NormalLevelController.CRIMSON_ROCKET_MAX_SPEED*(1+.20f*rank(Upgrade.HYPER_VELOCITY));rocket.speed=Math.min(maxSpeed,rocket.speed+NormalLevelController.CRIMSON_ROCKET_ACCELERATION*(1+.20f*rank(Upgrade.HYPER_VELOCITY))*dt);rocket.vx=(float)Math.cos(rocket.headingRadians)*rocket.speed;rocket.vy=(float)Math.sin(rocket.headingRadians)*rocket.speed;emitRocketSmoke(rocket,dt);
+        float speedMultiplier=crimsonRocketSpeedMultiplier(rocket.abilityShot);float maxSpeed=NormalLevelController.CRIMSON_ROCKET_MAX_SPEED*speedMultiplier;rocket.speed=Math.min(maxSpeed,rocket.speed+NormalLevelController.CRIMSON_ROCKET_ACCELERATION*speedMultiplier*dt);rocket.vx=(float)Math.cos(rocket.headingRadians)*rocket.speed;rocket.vy=(float)Math.sin(rocket.headingRadians)*rocket.speed;emitRocketSmoke(rocket,dt);
     }
     private boolean validRocketTarget(Enemy enemy){return enemy!=null&&enemy.hp>0&&enemy.warning<=0;}
     private static float wrapAngle(float radians){while(radians>(float)Math.PI)radians-=(float)Math.PI*2;while(radians<-(float)Math.PI)radians+=(float)Math.PI*2;return radians;}

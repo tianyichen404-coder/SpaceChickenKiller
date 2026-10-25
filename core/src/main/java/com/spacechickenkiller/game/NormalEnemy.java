@@ -6,6 +6,8 @@ public final class NormalEnemy {
     public enum Path { STRAIGHT, DIAGONAL_LEFT, DIAGONAL_RIGHT, SWEEP, HOLD, ASSAULT }
     public enum AssaultState { ENTRY, COMBAT, ADVANCE }
     public enum AssaultMotion { STRAFE, SWEEP }
+    /** Normal Boss uses the same named phase patterns as the Roguelike commander. */
+    public enum BossAttack { NONE, RADIAL, AIMED_BURST, WING_SALVO, SPIRAL }
     public static final float ASSAULT_ENTRY_SPEED = 150f;
     public static final float ASSAULT_HOLD_TIME = 6f;
     public static final float ASSAULT_ADVANCE_SPEED = 80f;
@@ -17,6 +19,10 @@ public final class NormalEnemy {
     public float x, y, hp, age, fireCooldown = 1.2f, hitFlash;
     public int volleys;
     public AssaultState assaultState = AssaultState.ENTRY;
+    public int bossPhase = 1, bossAttackIndex, bossAttackStep, bossSecondaryAttackStep;
+    public float bossGateFloor, bossTransitionTimer, bossAttackTimer = 1.2f, bossSecondaryAttackTimer;
+    public boolean bossGateActive;
+    public BossAttack bossAttack = BossAttack.NONE, bossSecondaryAttack = BossAttack.NONE;
 
     NormalEnemy(NormalWave.Spawn spawn, int bossHealth) {
         kind = spawn.kind; path = spawn.path;

@@ -14,6 +14,8 @@ final class GameplayProjectileArt implements Disposable {
     static final String ENEMY_EGG_PATH = "projectiles/enemy/enemy_egg-travel.png";
     static final int FRAME_WIDTH = 16, FRAME_HEIGHT = 24, FRAME_COUNT = 4;
     static final float FRAME_DURATION = .075f;
+    /** Shared enemy-projectile presentation contract for Normal, Roguelike and Training. */
+    static final float ENEMY_PROJECTILE_DISPLAY_SCALE = 1.6f;
 
     private final Texture playerBoltTexture;
     private final Texture enemyEggTexture;
@@ -39,7 +41,12 @@ final class GameplayProjectileArt implements Disposable {
 
     /** Existing hostile shots had no rotation presentation, so the egg sheet stays upright. */
     void drawEnemyProjectile(SpriteBatch batch, float x, float y, float elapsed) {
-        drawCentered(batch, enemyEgg.getKeyFrame(elapsed), x, y, 0f);
+        drawEnemyProjectile(batch, x, y, elapsed, 1f);
+    }
+
+    /** Visual-only scale keeps mode-specific readability separate from combat collision data. */
+    void drawEnemyProjectile(SpriteBatch batch, float x, float y, float elapsed, float displayScale) {
+        drawCentered(batch, enemyEgg.getKeyFrame(elapsed), x, y, 0f, displayScale);
     }
 
     private static Texture pixelTexture(String path) {
@@ -58,8 +65,12 @@ final class GameplayProjectileArt implements Disposable {
     }
 
     private static void drawCentered(SpriteBatch batch, TextureRegion frame, float x, float y, float rotationDegrees) {
+        drawCentered(batch, frame, x, y, rotationDegrees, 1f);
+    }
+
+    private static void drawCentered(SpriteBatch batch, TextureRegion frame, float x, float y, float rotationDegrees, float scale) {
         batch.draw(frame, x - FRAME_WIDTH / 2f, y - FRAME_HEIGHT / 2f,
-            FRAME_WIDTH / 2f, FRAME_HEIGHT / 2f, FRAME_WIDTH, FRAME_HEIGHT, 1f, 1f, rotationDegrees);
+            FRAME_WIDTH / 2f, FRAME_HEIGHT / 2f, FRAME_WIDTH, FRAME_HEIGHT, scale, scale, rotationDegrees);
     }
 
     @Override public void dispose() {

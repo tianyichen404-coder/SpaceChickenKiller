@@ -22,18 +22,22 @@ import java.util.List;
 final class CharacterRoster extends Actor {
     static final float CARD_WIDTH = 430f, CARD_HEIGHT = 320f, CARD_SPACING = 55f;
     static final float VIEWPORT_X = 180f, VIEWPORT_Y = 145f, VIEWPORT_WIDTH = 1240f, VIEWPORT_HEIGHT = 350f;
-    private static final float PREVIEW_WIDTH = 160f, PREVIEW_HEIGHT = 192f;
-    private static final float PREVIEW_X = (CARD_WIDTH - PREVIEW_WIDTH) / 2f, PREVIEW_Y = 75f;
+    static final int LOCKED_CHARACTER_SLOT_COUNT = 5;
+    static final float PREVIEW_WIDTH = 160f, PREVIEW_HEIGHT = 192f;
+    static final float PREVIEW_X = (CARD_WIDTH - PREVIEW_WIDTH) / 2f, PREVIEW_Y = 75f;
     private static final float DEFAULT_HOVER_SCALE = 1.035f, LOCKED_HOVER_SCALE = 1.03f;
-    private static final float DEFAULT_PREVIEW_FIRE_INTERVAL = .18f, PREVIEW_BOLT_SPEED = 265f;
+    static final float DEFAULT_PREVIEW_FIRE_INTERVAL = .18f, PREVIEW_BOLT_SPEED = 265f;
     static final String PIXEL_PREVIEW_BOLT_PATH = GameplayProjectileArt.PIXEL_BOLT_PATH;
     static final int CRIMSON_PREVIEW_ROCKETS_PER_VOLLEY = 2;
     static final float CRIMSON_PREVIEW_ROCKET_SPEED = 190f;
-    private static final float CRIMSON_PREVIEW_ROCKET_HEIGHT = 38f;
-    private static final float CRIMSON_PREVIEW_ROCKET_WIDTH = CRIMSON_PREVIEW_ROCKET_HEIGHT
+    static final float CRIMSON_PREVIEW_ROCKET_HEIGHT = 38f;
+    static final float CRIMSON_PREVIEW_ROCKET_WIDTH = CRIMSON_PREVIEW_ROCKET_HEIGHT
         * NormalCharacterArt.CRIMSON_ROCKET_SOURCE_WIDTH / NormalCharacterArt.CRIMSON_ROCKET_SOURCE_HEIGHT;
     private static final float LEFT_MUZZLE_X = CARD_WIDTH / 2f - 54f, RIGHT_MUZZLE_X = CARD_WIDTH / 2f + 54f;
     private static final float MUZZLE_Y = PREVIEW_Y + PREVIEW_HEIGHT / 2f + 36f;
+    static final float PREVIEW_LEFT_MUZZLE_X = LEFT_MUZZLE_X - PREVIEW_X;
+    static final float PREVIEW_RIGHT_MUZZLE_X = RIGHT_MUZZLE_X - PREVIEW_X;
+    static final float PREVIEW_MUZZLE_Y = MUZZLE_Y - PREVIEW_Y;
 
     private final MenuHubScreen hub;
     private final Slot[] slots;
@@ -54,6 +58,10 @@ final class CharacterRoster extends Actor {
         slots = new Slot[] {
             new Slot(NormalCharacter.DEFAULT, defaultArt),
             new Slot(NormalCharacter.CRIMSON, loadCrimson()),
+            new Slot(null, null),
+            new Slot(null, null),
+            new Slot(null, null),
+            new Slot(null, null),
             new Slot(null, null)
         };
         setBounds(VIEWPORT_X, VIEWPORT_Y, VIEWPORT_WIDTH, VIEWPORT_HEIGHT);

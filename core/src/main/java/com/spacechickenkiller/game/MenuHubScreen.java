@@ -30,6 +30,8 @@ public class MenuHubScreen implements Screen {
     private final Group pageLayer = new Group();
     private final Group logoLayer = new Group();
     private final Group cornerHudLayer = new Group();
+    private final MainMenuAmbientLayer ambientLayer;
+    private final MainMenuCharacterFlyby characterFlyby;
     private final Image fadeOverlay;
     private final Main game;
     private final Texture background;
@@ -39,6 +41,7 @@ public class MenuHubScreen implements Screen {
     private final BitmapFont hudLargeFont;
     private final BitmapFont hudMediumFont;
     private final BitmapFont hudSmallFont;
+    private final BitmapFont hudVersionFont;
     private Texture logo;
     private final Texture backNormal, backHover, backPressed;
     private final MainMenuPage mainPage;
@@ -56,10 +59,12 @@ public class MenuHubScreen implements Screen {
         pixel = pixel();
         background = loadBackground();
         Image image = new Image(background); image.setFillParent(true); image.setTouchable(Touchable.disabled); stage.addActor(image);
+        ambientLayer = new MainMenuAmbientLayer(pixel); stage.addActor(ambientLayer);
+        characterFlyby = new MainMenuCharacterFlyby(); stage.addActor(characterFlyby);
         // Keep the menu surface visually unified. SettingsContent owns its smaller
         // option/control fonts separately so dense settings rows remain unchanged.
         pageTitleFont = GameFonts.system(42); pageButtonFont = GameFonts.system(24);
-        hudLargeFont = GameFonts.system(24); hudMediumFont = GameFonts.system(22); hudSmallFont = GameFonts.system(18);
+        hudLargeFont = GameFonts.system(24); hudMediumFont = GameFonts.system(22); hudSmallFont = GameFonts.system(18); hudVersionFont = GameFonts.system(28);
         buildFixedLayers();
         logoLayer.setSize(WIDTH, HEIGHT); cornerHudLayer.setSize(WIDTH, HEIGHT); pageLayer.setSize(WIDTH, HEIGHT);
         logoLayer.setTouchable(Touchable.disabled); cornerHudLayer.setTouchable(Touchable.disabled); pageLayer.setTouchable(Touchable.childrenOnly);
@@ -131,7 +136,7 @@ public class MenuHubScreen implements Screen {
         hub.mainPage.setVisible(false); hub.mainPage.setTouchable(Touchable.disabled);
         hub.levelSelectPage.setPosition(0, 0); hub.levelSelectPage.setVisible(true);
         hub.levelSelectPage.setTouchable(Touchable.childrenOnly);
-        hub.cornerHudLayer.setVisible(false); hub.currentPage = hub.levelSelectPage;
+        hub.cornerHudLayer.setVisible(false); hub.ambientLayer.setVisible(false); hub.characterFlyby.setVisible(false); hub.currentPage = hub.levelSelectPage;
         return hub;
     }
     public void showGameMode() { showSubmenu(gameModePage); }
@@ -145,6 +150,9 @@ public class MenuHubScreen implements Screen {
         cornerHudLayer.clearActions();
         cornerHudLayer.setVisible(true);
         cornerHudLayer.addAction(Actions.sequence(Actions.fadeOut(TRANSITION_DURATION), Actions.visible(false)));
+        ambientLayer.clearActions();
+        ambientLayer.addAction(Actions.sequence(Actions.fadeOut(TRANSITION_DURATION), Actions.visible(false)));
+        characterFlyby.playPageExit();
         mainPage.playExitAnimation(() -> beginSubmenuEntrance(incomingPage));
     }
 
@@ -153,6 +161,7 @@ public class MenuHubScreen implements Screen {
         mainPage.setVisible(false);
         mainPage.setPosition(-WIDTH, 0f);
         mainPage.resetButtonPositions();
+        characterFlyby.setVisible(false);
         incomingPage.addAction(Actions.sequence(
             Actions.moveTo(0f, 0f, SUBMENU_ENTRANCE_DURATION, Interpolation.pow3Out),
             Actions.run(() -> finishForward(incomingPage))));
@@ -167,6 +176,11 @@ public class MenuHubScreen implements Screen {
         cornerHudLayer.getColor().a = 0f;
         cornerHudLayer.setVisible(true);
         cornerHudLayer.addAction(Actions.fadeIn(TRANSITION_DURATION));
+        ambientLayer.clearActions();
+        ambientLayer.getColor().a = 0f;
+        ambientLayer.setVisible(true);
+        ambientLayer.addAction(Actions.fadeIn(TRANSITION_DURATION));
+        characterFlyby.restoreToMainMenu();
         outgoingPage.addAction(Actions.moveTo(WIDTH, 0f, TRANSITION_DURATION, Interpolation.pow3Out));
         mainPage.addAction(Actions.sequence(
             Actions.moveTo(0f, 0f, TRANSITION_DURATION, Interpolation.pow3Out),
@@ -221,14 +235,15 @@ public class MenuHubScreen implements Screen {
     @Override public void render(float delta) { ScreenUtils.clear(0.005f, 0.015f, 0.05f, 1f); stage.act(delta); stage.draw(); }
     @Override public void resize(int w, int h) { stage.getViewport().update(w,h,true); }
     @Override public void pause() { } @Override public void resume() { } @Override public void hide() { if (Gdx.input.getInputProcessor() == stage) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { stage.dispose(); background.dispose(); pixel.dispose(); if(logo!=null)logo.dispose(); pageTitleFont.dispose(); pageButtonFont.dispose(); hudLargeFont.dispose(); hudMediumFont.dispose(); hudSmallFont.dispose(); dispose(backNormal); dispose(backHover); dispose(backPressed); mainPage.disposePage(); characterPage.disposePage(); settingsPage.disposePage(); }
+    @Override public void dispose() { stage.dispose(); characterFlyby.dispose(); background.dispose(); pixel.dispose(); if(logo!=null)logo.dispose(); pageTitleFont.dispose(); pageButtonFont.dispose(); hudLargeFont.dispose(); hudMediumFont.dispose(); hudSmallFont.dispose(); hudVersionFont.dispose(); dispose(backNormal); dispose(backHover); dispose(backPressed); mainPage.disposePage(); characterPage.disposePage(); settingsPage.disposePage(); }
     private void dispose(Texture t) { if(t != null) t.dispose(); }
     private Texture texture(String path) { FileHandle f=Gdx.files.internal(path); return f.exists()?new Texture(f):null; }
-    private Texture pixel() { Pixmap p=new Pixmap(1,1,Pixmap.Format.RGBA8888); p.setColor(Color.WHITE); p.fill(); Texture t=new Texture(p); p.dispose(); return t; }
+    private Texture pixel() { Pixmap p=new Pixmap(1,1,Pixmap.Format.RGBA8888); p.setColor(Color.WHITE); p.fill(); Texture t=new Texture(p); p.dispose(); t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest); return t; }
     private Texture loadBackground() { FileHandle f=Gdx.files.internal("ui/main_menu_background.png"); if(f.exists()) return new Texture(f); Pixmap p=new Pixmap((int)WIDTH,(int)HEIGHT,Pixmap.Format.RGBA8888); p.setColor(0.005f,0.02f,0.08f,1); p.fill(); Texture t=new Texture(p); p.dispose(); return t; }
     private void buildFixedLayers() {
         FileHandle f=Gdx.files.internal("ui/logo.png"); if(f.exists()){ logo=new Texture(f); Image i=new Image(logo); i.setBounds(460,645,680,210); i.setTouchable(Touchable.disabled); logoLayer.addActor(i); }
-        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addHud("v0.3.1",1505,45,hudSmallFont);
+        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addRightHud("v0.4.1",1560,34,hudVersionFont);
     }
     private void addHud(String text,float x,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.setPosition(x,y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }
+    private void addRightHud(String text,float right,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.pack();q.setPosition(right-q.getWidth(),y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }
 }

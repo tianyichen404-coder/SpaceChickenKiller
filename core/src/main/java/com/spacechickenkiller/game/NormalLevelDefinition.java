@@ -11,10 +11,17 @@ public final class NormalLevelDefinition {
     public final String title, background, bossName;
     public final List<NormalWave> waves;
     public final int bossHealth;
+    /** Always present for Normal levels; visuals may be themed later without changing breach logic. */
+    public final NormalDefenseLineVisual defenseLineVisual;
 
     public NormalLevelDefinition(String title, String background, String bossName, int bossHealth, NormalWave... waves) {
+        this(title, background, bossName, bossHealth, NormalDefenseLineVisual.DEFAULT, waves);
+    }
+    public NormalLevelDefinition(String title, String background, String bossName, int bossHealth,
+                                 NormalDefenseLineVisual defenseLineVisual, NormalWave... waves) {
         if (waves.length == 0 || bossHealth <= 0) throw new IllegalArgumentException("Incomplete level");
         this.title = title; this.background = background; this.bossName = bossName; this.bossHealth = bossHealth;
+        this.defenseLineVisual = defenseLineVisual == null ? NormalDefenseLineVisual.DEFAULT : defenseLineVisual;
         this.waves = Collections.unmodifiableList(Arrays.asList(waves.clone()));
     }
 

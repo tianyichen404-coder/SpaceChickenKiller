@@ -2,7 +2,7 @@ package com.spacechickenkiller.game;
 
 /** A normal-level bullet; it has no upgrade, currency or RogueRun state. */
 public final class NormalProjectile {
-    public enum Type { NORMAL_BULLET, CRIMSON_ROCKET }
+    public enum Type { NORMAL_BULLET, CRIMSON_ROCKET, CRIMSON_ABILITY_ROCKET }
 
     public float vx, vy;
     public final float radius, damage;
@@ -27,9 +27,8 @@ public final class NormalProjectile {
         this.type = type; this.target = target;
         headingRadians = (float)Math.atan2(vy, vx);
         speed = (float)Math.sqrt(vx * vx + vy * vy);
-        radius = hostile ? 7 : ability ? 6 : type == Type.CRIMSON_ROCKET ? 7 : 4;
-        life = ability ? 1.65f : hostile ? 8 : type == Type.CRIMSON_ROCKET
-            ? NormalLevelController.CRIMSON_ROCKET_LIFETIME : 2;
+        radius = hostile ? 7 : crimsonRocket() ? 7 : ability ? 6 : 4;
+        life = crimsonRocket() ? NormalLevelController.CRIMSON_ROCKET_LIFETIME : ability ? 1.65f : hostile ? 8 : 2;
     }
 
     static NormalProjectile crimsonRocket(float x, float y, NormalEnemy target) {
@@ -40,8 +39,17 @@ public final class NormalProjectile {
         return rocket;
     }
 
+    static NormalProjectile crimsonAbilityRocket(float x, float y, NormalEnemy target) {
+        NormalProjectile rocket = new NormalProjectile(x, y, 0, NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED,
+            NormalLevelController.CRIMSON_MISSILE_STORM_DAMAGE, false, true, Type.CRIMSON_ABILITY_ROCKET, target);
+        rocket.headingRadians = (float)Math.PI / 2f;
+        rocket.speed = NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED;
+        return rocket;
+    }
+
     void update(float dt) { x += vx * dt; y += vy * dt; life -= dt; flightAge += dt; }
-    boolean crimsonRocket() { return type == Type.CRIMSON_ROCKET; }
+    boolean crimsonRocket() { return type == Type.CRIMSON_ROCKET || type == Type.CRIMSON_ABILITY_ROCKET; }
+    boolean crimsonAbilityRocket() { return type == Type.CRIMSON_ABILITY_ROCKET; }
     /** Source rocket artwork is authored pointing up; ShapeRenderer zero rotation is also upright. */
     float renderRotationDegrees() { return (float)Math.toDegrees(headingRadians) - 90f; }
     boolean expired() { return life <= 0 || x < -40 || x > 1640 || y < -40 || y > 1030; }
