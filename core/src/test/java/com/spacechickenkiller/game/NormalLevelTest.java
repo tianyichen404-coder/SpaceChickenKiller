@@ -18,8 +18,6 @@ public final class NormalLevelTest {
     }
     private static void characterArtContract() {
         require(BossWarningOverlay.DURATION == 3f, "Shared Boss warning holds for the authored three seconds");
-        require(!MenuHubScreen.ROGUELIKE_EXPEDITION_ENABLED,
-            "Progress-report builds retain the Roguelike card without allowing it to launch Expedition");
         require(BossPhaseHudColors.forPhase(1).equals(BossPhaseHudColors.PHASE_1)
                 && BossPhaseHudColors.forPhase(2).equals(BossPhaseHudColors.PHASE_2)
                 && BossPhaseHudColors.forPhase(3).equals(BossPhaseHudColors.PHASE_3)

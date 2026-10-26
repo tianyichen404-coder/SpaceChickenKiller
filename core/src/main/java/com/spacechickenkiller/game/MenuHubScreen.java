@@ -24,8 +24,6 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 /** One persistent menu surface; future slides move pages inside this screen. */
 public class MenuHubScreen implements Screen {
     public static final float WIDTH = 1600f, HEIGHT = 900f;
-    /** Progress-report build: keep the Expedition card visible, but do not enter its unfinished mode. */
-    static final boolean ROGUELIKE_EXPEDITION_ENABLED = false;
     private static final float TRANSITION_DURATION = .45f;
     private static final float SUBMENU_ENTRANCE_DURATION = .40f;
     private final Stage stage = new Stage(new FitViewport(WIDTH, HEIGHT));
@@ -110,7 +108,6 @@ public class MenuHubScreen implements Screen {
     /** Normal progression starts at Level Select. Training is selected from GAME MODE. */
     public void showStartGame() { showLevelSelect(); }
     public void launchBattle(final boolean rogue) {
-        if (rogue && !ROGUELIKE_EXPEDITION_ENABLED) return;
         if (transitioning) return;
         transitioning = true;
         currentPage.setTouchable(Touchable.disabled);
@@ -245,7 +242,7 @@ public class MenuHubScreen implements Screen {
     private Texture loadBackground() { FileHandle f=Gdx.files.internal("ui/main_menu_background.png"); if(f.exists()) return new Texture(f); Pixmap p=new Pixmap((int)WIDTH,(int)HEIGHT,Pixmap.Format.RGBA8888); p.setColor(0.005f,0.02f,0.08f,1); p.fill(); Texture t=new Texture(p); p.dispose(); return t; }
     private void buildFixedLayers() {
         FileHandle f=Gdx.files.internal("ui/logo.png"); if(f.exists()){ logo=new Texture(f); Image i=new Image(logo); i.setBounds(460,645,680,210); i.setTouchable(Touchable.disabled); logoLayer.addActor(i); }
-        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addRightHud("v0.4.1",1560,34,hudVersionFont);
+        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addRightHud("v0.4.2",1560,34,hudVersionFont);
     }
     private void addHud(String text,float x,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.setPosition(x,y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }
     private void addRightHud(String text,float right,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.pack();q.setPosition(right-q.getWidth(),y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }
