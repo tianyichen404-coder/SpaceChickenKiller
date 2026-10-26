@@ -9,8 +9,8 @@ class GameModePage extends SimpleMenuPage {
                 "Learn movement, aiming, shooting and abilities.", true,
                 () -> hub.launchBattle(false)));
         addActor(new SelectionCard(hub, 835f, 255f, 555f, 205f,
-                "ROGUELIKE EXPEDITION", "EXPEDITION MODE",
-                "Survive 5 minutes, build your ship, defeat the commander.", true,
+                "ROGUELIKE EXPEDITION", "PROGRESS REPORT ONLY",
+                "Expedition is unavailable in this presentation build.", false,
                 () -> hub.launchBattle(true)));
     }
 }
