@@ -24,6 +24,8 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 /** One persistent menu surface; future slides move pages inside this screen. */
 public class MenuHubScreen implements Screen {
     public static final float WIDTH = 1600f, HEIGHT = 900f;
+    /** Progress-report build: keep the Expedition card visible, but do not enter its unfinished mode. */
+    static final boolean ROGUELIKE_EXPEDITION_ENABLED = false;
     private static final float TRANSITION_DURATION = .45f;
     private static final float SUBMENU_ENTRANCE_DURATION = .40f;
     private final Stage stage = new Stage(new FitViewport(WIDTH, HEIGHT));
@@ -108,6 +110,7 @@ public class MenuHubScreen implements Screen {
     /** Normal progression starts at Level Select. Training is selected from GAME MODE. */
     public void showStartGame() { showLevelSelect(); }
     public void launchBattle(final boolean rogue) {
+        if (rogue && !ROGUELIKE_EXPEDITION_ENABLED) return;
         if (transitioning) return;
         transitioning = true;
         currentPage.setTouchable(Touchable.disabled);
