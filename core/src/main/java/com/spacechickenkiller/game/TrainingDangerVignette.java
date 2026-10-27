@@ -8,14 +8,15 @@ import com.badlogic.gdx.utils.Disposable;
 
 /**
  * Training-only danger treatment for the inbound Ability wave. The generated
- * texture combines soft horizontal/vertical edge gradients with additional
+ * texture combines strong horizontal/vertical edge gradients with additional
  * corner glows, keeping the play space at the centre clear.
  */
 final class TrainingDangerVignette implements Disposable {
     private static final int TEXTURE_WIDTH = 320;
     private static final int TEXTURE_HEIGHT = 180;
-    private static final float EDGE_ALPHA = .13f;
-    private static final float CORNER_ALPHA = .10f;
+    private static final float EDGE_ALPHA = .30f;
+    private static final float CORNER_ALPHA = .24f;
+    private static final float MAX_ALPHA = .55f;
 
     private final Texture texture;
 
@@ -26,8 +27,9 @@ final class TrainingDangerVignette implements Disposable {
             for (int x = 0; x < TEXTURE_WIDTH; x++) {
                 float horizontalEdge = edgeGradient(x / (float)(TEXTURE_WIDTH - 1));
                 float cornerGlow = cornerGlow(x / (float)(TEXTURE_WIDTH - 1), y / (float)(TEXTURE_HEIGHT - 1));
-                float alpha = Math.min(.28f, EDGE_ALPHA * Math.max(horizontalEdge, verticalEdge) + CORNER_ALPHA * cornerGlow);
-                map.setColor(1f, .035f, .075f, alpha);
+                float alpha = Math.min(MAX_ALPHA,
+                    EDGE_ALPHA * Math.max(horizontalEdge, verticalEdge) + CORNER_ALPHA * cornerGlow);
+                map.setColor(.92f, .012f, .025f, alpha);
                 map.drawPixel(x, y);
             }
         }
@@ -39,7 +41,7 @@ final class TrainingDangerVignette implements Disposable {
     static boolean isActiveFor(TutorialController tutorial) { return tutorial.isAbilityWarningActive(); }
 
     void draw(SpriteBatch batch, float elapsed) {
-        float pulse = .90f + .10f * ((float)Math.sin(elapsed * 3.2f) + 1f) * .5f;
+        float pulse = .60f + .40f * ((float)Math.sin(elapsed * 3.2f) + 1f) * .5f;
         batch.setColor(1f, 1f, 1f, pulse);
         batch.draw(texture, 0f, 0f, TutorialBattleScreen.WIDTH, TutorialBattleScreen.HEIGHT);
         batch.setColor(Color.WHITE);
