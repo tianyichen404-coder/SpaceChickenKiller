@@ -1,0 +1,50 @@
+name: UI click validation and Windows package
+on:
+  push:
+    branches: [codex/ui-click-cloud-check]
+permissions:
+  contents: read
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: git diff --check edfa6d52ba96e3227beba4f7fc65248ddba2f5f3
+      - run: bash gradlew build lwjgl3:compileTestJava --console=plain
+      - run: sudo apt-get update -qq && sudo apt-get install -y xvfb libgl1-mesa-dri
+      - run: xvfb-run -a -s '-screen 0 1600x900x24' bash gradlew lwjgl3:rogueRenderSmoke --console=plain
+        env:
+          LIBGL_ALWAYS_SOFTWARE: '1'
+          ALSOFT_DRIVERS: 'null'
+  windows:
+    needs: check
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - shell: pwsh
+        run: |
+          ./gradlew.bat build lwjgl3:jar --console=plain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $jar = (Get-ChildItem lwjgl3/build/libs/*.jar | Select-Object -First 1).Name
+          jpackage --type app-image --input lwjgl3/build/libs --main-jar $jar --main-class com.spacechickenkiller.game.lwjgl3.Lwjgl3Launcher --name SpaceChickenKiller --app-version 0.4.2 --dest build/windows --icon lwjgl3/icons/logo.ico --java-options '--enable-native-access=ALL-UNNAMED'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path build/windows/SpaceChickenKiller/SpaceChickenKiller.exe)) { throw 'Missing exe' }
+          if (!(Test-Path build/windows/SpaceChickenKiller/runtime/bin/java.dll)) { throw 'Missing runtime' }
+          python -c "import zipfile,pathlib; p=pathlib.Path('build/windows/SpaceChickenKiller/app'); jars=list(p.glob('*.jar')); assert len(jars)==1; z=zipfile.ZipFile(jars[0]); assert z.read('audio/sfx/ui_click.wav')==pathlib.Path('assets/audio/sfx/ui_click.wav').read_bytes()"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force build/release | Out-Null
+          Compress-Archive -Path build/windows/SpaceChickenKiller -DestinationPath build/release/SpaceChickenKiller-v0.4.1-win64.zip
+          $hash = (Get-FileHash build/release/SpaceChickenKiller-v0.4.1-win64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  SpaceChickenKiller-v0.4.1-win64.zip" | Set-Content -Encoding ascii build/release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-click-windows
+          path: build/release/*

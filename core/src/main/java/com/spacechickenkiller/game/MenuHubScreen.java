@@ -2,6 +2,7 @@ package com.spacechickenkiller.game;
 
 import com.badlogic.gdx.Gdx;
 import com.badlogic.gdx.Input;
+import com.badlogic.gdx.audio.Sound;
 import com.badlogic.gdx.Screen;
 import com.badlogic.gdx.files.FileHandle;
 import com.badlogic.gdx.graphics.Color;
@@ -52,6 +53,7 @@ public class MenuHubScreen implements Screen {
     private final GameSettings settings;
     private Group currentPage;
     private boolean transitioning;
+    private Sound uiClick;
 
     public MenuHubScreen(Main game) {
         this.game = game;
@@ -86,6 +88,13 @@ public class MenuHubScreen implements Screen {
         characterPage = new CharacterSelectPage(this); settingsPage = new SettingsPage(this);
         pageLayer.addActor(mainPage); pageLayer.addActor(levelSelectPage); pageLayer.addActor(gameModePage); pageLayer.addActor(characterPage); pageLayer.addActor(settingsPage);
         initializePages();
+        try { uiClick = Gdx.audio.newSound(Gdx.files.internal("audio/sfx/ui_click.wav")); }
+        catch (RuntimeException ignored) { uiClick = null; }
+    }
+    void playUiClick() {
+        if (uiClick != null) {
+            try { uiClick.play(0.50f); } catch (RuntimeException ignored) { }
+        }
     }
     private void initializePages() {
         mainPage.setPosition(0f, 0f);
@@ -102,6 +111,7 @@ public class MenuHubScreen implements Screen {
     }
     public void showMainMenu() {
         if (transitioning || currentPage == mainPage) return;
+        playUiClick();
         if (currentPage == settingsPage) settingsPage.cancelRebinding();
         transitionBack();
     }
@@ -235,7 +245,7 @@ public class MenuHubScreen implements Screen {
     @Override public void render(float delta) { ScreenUtils.clear(0.005f, 0.015f, 0.05f, 1f); stage.act(delta); stage.draw(); }
     @Override public void resize(int w, int h) { stage.getViewport().update(w,h,true); }
     @Override public void pause() { } @Override public void resume() { } @Override public void hide() { if (Gdx.input.getInputProcessor() == stage) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { stage.dispose(); characterFlyby.dispose(); background.dispose(); pixel.dispose(); if(logo!=null)logo.dispose(); pageTitleFont.dispose(); pageButtonFont.dispose(); hudLargeFont.dispose(); hudMediumFont.dispose(); hudSmallFont.dispose(); hudVersionFont.dispose(); dispose(backNormal); dispose(backHover); dispose(backPressed); mainPage.disposePage(); characterPage.disposePage(); settingsPage.disposePage(); }
+    @Override public void dispose() { if (uiClick != null) { uiClick.dispose(); uiClick = null; } stage.dispose(); characterFlyby.dispose(); background.dispose(); pixel.dispose(); if(logo!=null)logo.dispose(); pageTitleFont.dispose(); pageButtonFont.dispose(); hudLargeFont.dispose(); hudMediumFont.dispose(); hudSmallFont.dispose(); hudVersionFont.dispose(); dispose(backNormal); dispose(backHover); dispose(backPressed); mainPage.disposePage(); characterPage.disposePage(); settingsPage.disposePage(); }
     private void dispose(Texture t) { if(t != null) t.dispose(); }
     private Texture texture(String path) { FileHandle f=Gdx.files.internal(path); return f.exists()?new Texture(f):null; }
     private Texture pixel() { Pixmap p=new Pixmap(1,1,Pixmap.Format.RGBA8888); p.setColor(Color.WHITE); p.fill(); Texture t=new Texture(p); p.dispose(); t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest); return t; }
