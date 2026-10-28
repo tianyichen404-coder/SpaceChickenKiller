@@ -1,0 +1,77 @@
+name: UI click validation and Windows package
+on:
+  push:
+    branches: [codex/ui-click-package]
+permissions:
+  contents: write
+jobs:
+  windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          ref: 024e6aa7edc14d22aef46a2bde153622962fc580
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - shell: pwsh
+        run: |
+          ./gradlew.bat build lwjgl3:jar --console=plain
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $jar = (Get-ChildItem lwjgl3/build/libs/*.jar | Select-Object -First 1).Name
+          jpackage --type app-image --input lwjgl3/build/libs --main-jar $jar --main-class com.spacechickenkiller.game.lwjgl3.Lwjgl3Launcher --name SpaceChickenKiller --app-version 0.4.2 --dest build/windows --icon lwjgl3/icons/logo.ico --java-options '--enable-native-access=ALL-UNNAMED'
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          if (!(Test-Path build/windows/SpaceChickenKiller/SpaceChickenKiller.exe)) { throw 'Missing exe' }
+          if (!(Test-Path build/windows/SpaceChickenKiller/runtime/bin/java.dll)) { throw 'Missing runtime' }
+          python -c "import zipfile,pathlib; p=pathlib.Path('build/windows/SpaceChickenKiller/app'); jars=list(p.glob('*.jar')); assert len(jars)==1; z=zipfile.ZipFile(jars[0]); assert z.read('audio/sfx/ui_click.wav')==pathlib.Path('assets/audio/sfx/ui_click.wav').read_bytes()"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          New-Item -ItemType Directory -Force build/release | Out-Null
+          Compress-Archive -Path build/windows/SpaceChickenKiller -DestinationPath build/release/SpaceChickenKiller-v0.4.1-win64.zip
+          $hash = (Get-FileHash build/release/SpaceChickenKiller-v0.4.1-win64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  SpaceChickenKiller-v0.4.1-win64.zip" | Set-Content -Encoding ascii build/release/SHA256SUMS.txt
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ui-click-windows
+          path: build/release/*
+      - name: Verify protected releases and replace only test downloads
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: tianyichen404-coder/SpaceChickenKiller
+        run: |
+          set -euo pipefail
+          cat > "$RUNNER_TEMP/guard.py" <<'PY'
+          import json,subprocess,sys
+          baseline=json.loads("{\"tags\":[{\"ref\":\"refs/tags/progress-report-2026-10-28\",\"sha\":\"96af259d0ef161afdb25b7dd2ec001684f35290e\"},{\"ref\":\"refs/tags/v0.1.0-test\",\"sha\":\"840f8550ccc95ba14133edc9cfdcab6d51fec726\"},{\"ref\":\"refs/tags/v0.2.0-roguelike-test\",\"sha\":\"00560fd1453a1cbfed5b3cc2606ae7331516ed78\"},{\"ref\":\"refs/tags/v0.3.0\",\"sha\":\"5b4420ab1308264bdf35613c6379f78d4437d655\"},{\"ref\":\"refs/tags/v0.3.1\",\"sha\":\"e8fd49b826b723a957cadf3148cd0d56be508b35\"},{\"ref\":\"refs/tags/v0.3.2\",\"sha\":\"ee2eeceb4269854a302f1633c830a6788eeb54fa\"},{\"ref\":\"refs/tags/v0.4.0\",\"sha\":\"dd6ab98404ed63ab43c2fabb4eb3da8c144aafca\"},{\"ref\":\"refs/tags/v0.4.1\",\"sha\":\"11239026a73919c0d6ee38ca47a1ed33a3f27b38\"},{\"ref\":\"refs/tags/v0.4.2\",\"sha\":\"6c379288ef814c95aa33062f45b788e93d25d803\"}],\"releases\":[{\"id\":423776861,\"tag_name\":\"progress-report-2026-10-28\",\"name\":\"Space Chicken Killer - Progress Report Build (Oct 28, 2026)\",\"body\":\"# Space Chicken Killer - Progress Report Build\\n\\nThis build is prepared for our COMP380 Progress Report presentation on October 28, 2026.\\n\\n## Available in this build\\n\\n- Training Mode\\n- Normal Mode\\n- Level 1: FIRST CONTACT\\n- Pixel and Crimson character gameplay\\n- Character-specific weapons and abilities\\n- Updated HUD and pixel-art visuals\\n- Defense Line gameplay system\\n- Main Menu and Character Select presentation improvements\\n\\n## Progress Report Scope\\n\\nRoguelike / Expedition Mode is intentionally outside the playable presentation scope for this Progress Report.\\n\\nThe underlying Roguelike development remains in the project, but it is not included in the playable presentation scope for this Progress Report.\\n\\n## For Group Members\\n\\nDownload:\\n\\nSpaceChickenKiller-Progress-Report-2026-10-28-win64.zip\\n\\nExtract the ZIP and run:\\n\\nSpaceChickenKiller.exe\\n\\nJava does not need to be installed separately because the package includes its own runtime.\\n\\nDo not describe this as the final version of the game.\\n\",\"draft\":false,\"prerelease\":true,\"assets\":[{\"id\":682958258,\"name\":\"SHA256SUMS.txt\",\"size\":123,\"digest\":\"sha256:025a1a568a1b74d55034e3edae48e6b664759cccd11951f1c6433d5e58644539\",\"updated_at\":\"2026-10-27T21:43:06Z\"},{\"id\":682958257,\"name\":\"SpaceChickenKiller-Progress-Report-2026-10-28-win64.zip\",\"size\":59964077,\"digest\":\"sha256:252d196385fede0dea2f98c373d16f7198b5a8cd015b5ff92a37a75cf058f909\",\"updated_at\":\"2026-10-27T21:43:08Z\"}]},{\"id\":423794635,\"tag_name\":\"v0.4.2\",\"name\":\"Space Chicken Killer v0.4.2\",\"body\":\"# Space Chicken Killer v0.4.2\\n\\n## Highlights\\n\\n- Roguelike Expedition is fully available again from the Game Mode screen.\\n- The Main Menu now has subtle animated ship and space ambience.\\n- Normal Level 1 has updated defense-line presentation, clearer enemy projectiles, refined HUD elements, and boss phase feedback.\\n- Character selection, player projectile presentation, and Crimson visuals have been further refined.\\n\\n## Included modes\\n\\n- Normal Level 1, Training, and Roguelike Expedition are all available in this release.\\n\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"id\":676722821,\"name\":\"SHA256SUMS.txt\",\"size\":102,\"digest\":\"sha256:85987da34d0f8594f87550bd1688d1bcc7cf2220fce178e87525101550bff303\",\"updated_at\":\"2026-10-26T02:09:05Z\"},{\"id\":676722823,\"name\":\"SpaceChickenKiller-v0.4.2-win64.zip\",\"size\":58862819,\"digest\":\"sha256:85d82cf76d3398c72f1ec7ae585808d507d5cc6edaf1900f28dfdb0e118110f7\",\"updated_at\":\"2026-10-26T02:09:26Z\"}]},{\"id\":421437704,\"tag_name\":\"v0.4.1\",\"name\":\"Space Chicken Killer v0.4.1\",\"body\":\"## Highlights\\r\\n\\r\\n- Improved Training and Roguelike tutorial integration\\r\\n- Training progression with XP, Run Coins, and real upgrade choices\\r\\n- Pixel player and enemy egg projectile artwork\\r\\n- Crimson bank-thruster polish and Character Select synchronization\\r\\n- Roguelike Ability cooldown HUD and general fixes\",\"draft\":false,\"prerelease\":false,\"assets\":[{\"id\":682933108,\"name\":\"SHA256SUMS.txt\",\"size\":103,\"digest\":\"sha256:246728d25fe63a589d91076bfae0a6b25f8f56b2078a964506ef82a521e37711\",\"updated_at\":\"2026-10-27T21:31:24Z\"},{\"id\":682933106,\"name\":\"SpaceChickenKiller-v0.4.1-win64.zip\",\"size\":89832431,\"digest\":\"sha256:923e6550ecd67253764f8d3b7d059dbc08006f703414caaeac4fc1affaad0e0f\",\"updated_at\":\"2026-10-27T21:31:28Z\"}]}]}")
+          def api(p): return json.loads(subprocess.check_output(['gh','api','repos/tianyichen404-coder/SpaceChickenKiller/'+p]))
+          tags=api('git/refs/tags')
+          assert {x['ref']:x['object']['sha'] for x in tags}=={x['ref']:x['sha'] for x in baseline['tags']},'Tags changed'
+          for old in baseline['releases']:
+           new=api('releases/'+str(old['id']))
+           for k in ['id','tag_name','name','body','draft','prerelease']: assert new[k]==old[k],(old['tag_name'],k)
+           assets=[{k:a[k] for k in ['id','name','size','digest','updated_at']} for a in new['assets']]
+           if old['tag_name']!='v0.4.1' or sys.argv[1]=='before': assert assets==old['assets'],old['tag_name']
+           else:
+            assert sorted(a['name'] for a in assets)==sorted(a['name'] for a in old['assets'])
+            print(json.dumps(assets))
+          print('PROTECTED_TAGS_AND_RELEASES_OK')
+          
+          PY
+          python "$RUNNER_TEMP/guard.py" before
+          test "$(gh api repos/tianyichen404-coder/SpaceChickenKiller/git/ref/heads/dev-v0.4.0 --jq .object.sha)" = "024e6aa7edc14d22aef46a2bde153622962fc580"
+          mkdir -p build/previous-test-assets
+          gh release download v0.4.1 --pattern SpaceChickenKiller-v0.4.1-win64.zip --pattern SHA256SUMS.txt --dir build/previous-test-assets
+          gh release upload v0.4.1 build/release/SpaceChickenKiller-v0.4.1-win64.zip build/release/SHA256SUMS.txt --clobber
+          python "$RUNNER_TEMP/guard.py" after
+          mkdir -p build/download-check
+          gh release download v0.4.1 --pattern SpaceChickenKiller-v0.4.1-win64.zip --pattern SHA256SUMS.txt --dir build/download-check
+          cd build/download-check
+          sha256sum -c SHA256SUMS.txt
+          cmp SpaceChickenKiller-v0.4.1-win64.zip ../release/SpaceChickenKiller-v0.4.1-win64.zip
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: previous-v041-test-assets
+          path: build/previous-test-assets/*
