@@ -31,10 +31,6 @@ jobs:
           Compress-Archive -Path build/windows/SpaceChickenKiller -DestinationPath build/release/SpaceChickenKiller-v0.4.1-win64.zip
           $hash = (Get-FileHash build/release/SpaceChickenKiller-v0.4.1-win64.zip -Algorithm SHA256).Hash.ToLower()
           "$hash  SpaceChickenKiller-v0.4.1-win64.zip" | Set-Content -Encoding ascii build/release/SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: ui-click-windows
-          path: build/release/*
       - name: Verify protected releases and replace only test downloads
         shell: bash
         env:
@@ -70,8 +66,3 @@ jobs:
           cd build/download-check
           sha256sum -c SHA256SUMS.txt
           cmp SpaceChickenKiller-v0.4.1-win64.zip ../release/SpaceChickenKiller-v0.4.1-win64.zip
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: previous-v041-test-assets
-          path: build/previous-test-assets/*
