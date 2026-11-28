@@ -24,7 +24,7 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Compile and run gameplay regression checks
-        run: bash gradlew core:rogueTest lwjgl3:jar lwjgl3:compileTestJava --console=plain
+        run: bash gradlew build lwjgl3:jar lwjgl3:compileTestJava --console=plain
       - name: Install virtual display
         run: sudo apt-get update -qq && sudo apt-get install -y xvfb libgl1-mesa-dri
       - name: Exercise menus, expedition, upgrade, pause, victory and training
@@ -50,19 +50,19 @@ jobs:
       - name: Build executable jar
         shell: pwsh
         run: |
-          ./gradlew.bat core:rogueTest lwjgl3:jar --console=plain
+          ./gradlew.bat build lwjgl3:jar --console=plain
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
       - name: Package Windows app with Java runtime
         shell: pwsh
         run: |
-          jpackage --type app-image --input lwjgl3/build/libs --main-jar SpaceChickenKiller-0.3.1.jar --main-class com.spacechickenkiller.game.lwjgl3.Lwjgl3Launcher --name SpaceChickenKiller --app-version 0.3.1 --dest build/windows --icon lwjgl3/icons/logo.ico --java-options '--enable-native-access=ALL-UNNAMED'
+          jpackage --type app-image --input lwjgl3/build/libs --main-jar SpaceChickenKiller-0.5.0.jar --main-class com.spacechickenkiller.game.lwjgl3.Lwjgl3Launcher --name SpaceChickenKiller --app-version 0.5.0 --dest build/windows --icon lwjgl3/icons/logo.ico --java-options '--enable-native-access=ALL-UNNAMED'
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           if (!(Test-Path build/windows/SpaceChickenKiller/SpaceChickenKiller.exe)) { throw 'Missing Windows launcher' }
           if (!(Test-Path build/windows/SpaceChickenKiller/runtime/bin/java.dll)) { throw 'Missing bundled Java runtime' }
-          Copy-Item docs/release-notes/v0.3.1.md build/windows/SpaceChickenKiller/README.txt
+          Copy-Item docs/release-notes/v0.5.0.md build/windows/SpaceChickenKiller/README.txt
           New-Item -ItemType Directory -Force build/release | Out-Null
-          Compress-Archive -Path build/windows/SpaceChickenKiller -DestinationPath build/release/SpaceChickenKiller-v0.3.1-win64.zip
-          Copy-Item lwjgl3/build/libs/SpaceChickenKiller-0.3.1.jar build/release/
+          Compress-Archive -Path build/windows/SpaceChickenKiller -DestinationPath build/release/SpaceChickenKiller-v0.5.0-win64.zip
+          Copy-Item lwjgl3/build/libs/SpaceChickenKiller-0.5.0.jar build/release/
           Get-ChildItem build/release -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content build/release/SHA256SUMS.txt
       - uses: actions/upload-artifact@v4
         with:
@@ -72,7 +72,7 @@ jobs:
   publish:
     # This exact opt-in commit message is added only after reviewing a successful build.
     if: >-
-      github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: publish v0.3.1')
+      github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: publish v0.5.0')
     needs: [verify, windows]
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -84,14 +84,14 @@ jobs:
         with:
           name: release-packages
           path: build/release
-      - name: Create a new prerelease without modifying any existing release
+      - name: Create a new release without modifying any existing release
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
-          tag=v0.3.1
+          tag=v0.5.0
           # A pre-existing tag OR release is a hard stop. No --clobber, edits or deletions.
           if gh release view "$tag" >/dev/null 2>&1; then echo 'Release already exists; refusing to replace it.'; exit 1; fi
           if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then echo 'Tag already exists; refusing to move it.'; exit 1; fi
-          gh release create "$tag" build/release/* --target "$GITHUB_SHA" --prerelease --latest=false --title 'Space Chicken Killer v0.3.1 - Roguelike Systems Update' --notes-file docs/release-notes/v0.3.1.md
+          gh release create "$tag" build/release/* --target "$GITHUB_SHA" --latest --title 'Space Chicken Killer v0.5.0 - Roguelike Systems Update' --notes-file docs/release-notes/v0.5.0.md

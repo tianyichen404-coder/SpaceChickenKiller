@@ -4,7 +4,7 @@ package com.spacechickenkiller.game;
 public final class RogueRunTest {
     private static int checks;
     public static void main(String[] args) {
-        movementAndPause(); characterWeapons(); missileStorm(); upgrades(); rarityChoices(); rerolls(); combat(); runCoins(); bossPhases(); endings(); longRun();
+        movementAndPause(); characterWeapons(); crimsonHiddenPressure(); missileStorm(); upgrades(); rarityChoices(); rerolls(); combat(); runCoins(); bossPhases(); bossEggHatch(); endings(); longRun();
         System.out.println("RogueRun: " + checks + " assertions passed");
     }
     private static void check(boolean condition, String message) {
@@ -32,6 +32,8 @@ public final class RogueRunTest {
         check(defaultRun.shots.get(0).type == RogueRun.ProjectileType.DEFAULT_BOLT
                 && defaultRun.shots.get(1).type == RogueRun.ProjectileType.DEFAULT_BOLT,
             "DEFAULT primary shots retain the shared bolt projectile type");
+        check(defaultRun.pixelShootEvents == 1 && defaultRun.missileLaunchEvents == 0,
+            "One real Roguelike DEFAULT volley emits one Pixel shooting event and no missile event");
         check(Math.abs(defaultRun.fireInterval() - NormalLevelController.DEFAULT_NORMAL_FIRE_INTERVAL) < .0001f,
             "DEFAULT primary cadence derives from the shared Normal value");
         RogueRun crimson = new RogueRun(702, NormalCharacter.CRIMSON);
@@ -48,6 +50,8 @@ public final class RogueRunTest {
         }
         check(crimson.isCrimsonMuzzleFlashActive() && Math.abs(crimson.fireInterval() - NormalLevelController.CRIMSON_ROCKET_FIRE_INTERVAL) < .0001f,
             "CRIMSON actual volley enables only the shared short muzzle flash and 2-second cadence");
+        check(crimson.missileLaunchEvents == 1 && crimson.pixelShootEvents == 0,
+            "Roguelike CRIMSON emits one missile event and never emits the Pixel shooting event");
         float firstHeading = crimson.shots.get(0).headingRadians;
         target.y += 220; for (int i = 0; i < 30; i++) crimson.update(1f / 120, 0, 0, false, false);
         check(crimson.shots.get(0).headingRadians > firstHeading && crimson.shots.get(0).speed > NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED,
@@ -56,11 +60,45 @@ public final class RogueRunTest {
         check(crimson.shots.size() == NormalLevelController.CRIMSON_ROCKETS_PER_VOLLEY,
             "Held fire cannot accumulate or burst CRIMSON volleys during cooldown");
     }
+    private static void crimsonHiddenPressure() {
+        RogueRun pixel = new RogueRun(710, NormalCharacter.DEFAULT);
+        RogueRun crimson = new RogueRun(710, NormalCharacter.CRIMSON);
+        check(pixel.ordinarySpawnRateMultiplier() == 1f && crimson.ordinarySpawnRateMultiplier() == 2f,
+            "CRIMSON secretly doubles only the Roguelike ordinary spawn rate");
+        check(pixel.enemyAttackRateMultiplier(RogueRun.Kind.SHOOTER) == 1f
+                && crimson.enemyAttackRateMultiplier(RogueRun.Kind.SHOOTER) == 2f
+                && crimson.enemyAttackRateMultiplier(RogueRun.Kind.TANK) == 2f,
+            "CRIMSON secretly doubles regular enemy attack rates");
+        check(crimson.enemyAttackRateMultiplier(RogueRun.Kind.BOSS) == 1f,
+            "CRIMSON never accelerates Boss attacks");
+
+        pixel.spawnCooldown = crimson.spawnCooldown = .5f;
+        for (int i = 0; i < 31; i++) { step(pixel); step(crimson); }
+        check(pixel.enemies.isEmpty() && !crimson.enemies.isEmpty(),
+            "CRIMSON produces the next ordinary spawn in half the time");
+
+        RogueRun pixelAttack = new RogueRun(711, NormalCharacter.DEFAULT);
+        RogueRun crimsonAttack = new RogueRun(711, NormalCharacter.CRIMSON);
+        pixelAttack.spawnCooldown = crimsonAttack.spawnCooldown = 999f;
+        RogueRun.Enemy pixelShooter = new RogueRun.Enemy(1, RogueRun.Kind.SHOOTER, pixelAttack.x + 400f, pixelAttack.y, 100f, 23f, 0f);
+        RogueRun.Enemy crimsonShooter = new RogueRun.Enemy(1, RogueRun.Kind.SHOOTER, crimsonAttack.x + 400f, crimsonAttack.y, 100f, 23f, 0f);
+        pixelShooter.warning = crimsonShooter.warning = 0f;
+        pixelShooter.fire = crimsonShooter.fire = 1f;
+        pixelAttack.enemies.add(pixelShooter); crimsonAttack.enemies.add(crimsonShooter);
+        for (int i = 0; i < 61; i++) {
+            pixelAttack.update(1f / 120f, 0, 0, false, false, pixelAttack.x, pixelAttack.y, 1600f, 900f, 1f);
+            crimsonAttack.update(1f / 120f, 0, 0, false, false, crimsonAttack.x, crimsonAttack.y, 1600f, 900f, 1f);
+        }
+        check(pixelAttack.shots.stream().noneMatch(s -> s.hostile)
+                && crimsonAttack.shots.stream().anyMatch(s -> s.hostile),
+            "CRIMSON regular enemies reach their next attack in half the time");
+    }
     private static void missileStorm() {
         RogueRun noTarget = new RogueRun(703, NormalCharacter.CRIMSON);
         noTarget.update(1f / 120, 0, 0, false, true);
         check(noTarget.abilityCooldown == 0 && noTarget.shots.isEmpty(),
             "Roguelike CRIMSON does not consume Missile Storm without a valid target");
+        check(noTarget.missileLaunchEvents == 0, "A rejected Missile Storm activation emits no launch sound event");
         check(new RogueRun(704, NormalCharacter.DEFAULT).abilityName().equals(NormalCharacter.DEFAULT.abilityName())
                 && !noTarget.abilityName().equals(NormalCharacter.DEFAULT.abilityName())
                 && noTarget.abilityName().equals("MISSILE STORM"),
@@ -86,9 +124,11 @@ public final class RogueRunTest {
         check(rockets.size() == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT
                 && storm.missileStormRocketsLaunched == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT,
             "Roguelike CRIMSON launches exactly eight scheduled Missile Storm rockets");
+        check(storm.missileLaunchEvents == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT,
+            "Roguelike Missile Storm emits one audio event per actually launched ability rocket");
         check(storm.abilityCooldown > 16f && storm.abilityCooldown <= storm.abilityInterval(),
             "Roguelike consumes the shared ability cooldown only for a valid Missile Storm");
-        java.util.Set<RogueRun.Enemy> assigned = new java.util.HashSet<>();
+        java.util.Set<NormalRocketTarget> assigned = new java.util.HashSet<>();
         for (int i = 0; i < rockets.size(); i++) {
             RogueRun.Shot rocket = rockets.get(i);
             float[] expected = PlayerWeaponHardpoints.rotated(storm.x, storm.y, storm.angle,
@@ -103,9 +143,9 @@ public final class RogueRunTest {
         }
         check(assigned.contains(left) && assigned.contains(middle) && assigned.contains(right),
             "Roguelike Missile Storm distributes launches across living targets before repeating");
-        RogueRun.Enemy deadTarget = rockets.get(0).target;
+        NormalRocketTarget deadTarget = rockets.get(0).target;
         RogueRun.Enemy replacement = new RogueRun.Enemy(14, RogueRun.Kind.TANK, storm.x + 900, storm.y + 360, 5000, 40, 0);
-        replacement.warning = 0; storm.enemies.add(replacement); deadTarget.hp = 0;
+        replacement.warning = 0; storm.enemies.add(replacement); ((RogueRun.Enemy)deadTarget).hp = 0;
         for (int i = 0; i < 20; i++) step(storm);
         check(rockets.get(0).target != deadTarget && rockets.get(0).target != null,
             "Missile Storm ability rockets preserve CRIMSON's existing retarget behavior");
@@ -136,18 +176,42 @@ public final class RogueRunTest {
         r.update(.01f, 0, 0, false, true); check(r.shots.size() == 36, "Held ability cannot repeat");
         RogueRun.Enemy e = new RogueRun.Enemy(90, RogueRun.Kind.TANK, 1550, 1100, 100, 40, 0); e.warning = 0;
         r = new RogueRun(3); r.enemies.add(e); r.shots.add(new RogueRun.Shot(1540, 1100, 0, 10, 10, 4, false));
-        step(r); step(r); check(e.hp == 90, "Piercing projectile only hits each enemy once");
-        r = new RogueRun(3); r.pickups.add(new RogueRun.Pickup(r.x, r.y, RogueRun.PickupType.XP, 4)); step(r);
+        step(r); step(r); check(e.hp == 100 && e.tankShield.hp == 40, "Piercing projectile hits Tank shield only once and preserves hull");
+        r = new RogueRun(3); r.pickups.add(new RogueRun.Pickup(r.x, r.y, PickupType.XP, 4)); step(r);
         check(r.xp == 4 && r.pickups.isEmpty(), "Experience pickup consumed once");
-        r.hp = 4; r.pickups.add(new RogueRun.Pickup(r.x, r.y, RogueRun.PickupType.HEART, 1)); step(r); check(r.hp == 5 && r.pickups.isEmpty(), "Heart pickup restores health and is consumed");
-        r.pickups.add(new RogueRun.Pickup(r.x, r.y, RogueRun.PickupType.HEART, 1)); step(r); check(r.hp == 5 && r.pickups.isEmpty(), "Full-health Heart is consumed without hidden healing");
+        r.hp = 4; r.pickups.add(new RogueRun.Pickup(r.x, r.y, PickupType.HEART, 1)); step(r); check(r.hp == 5 && r.pickups.isEmpty(), "Heart pickup restores health and is consumed");
+        r.pickups.add(new RogueRun.Pickup(r.x, r.y, PickupType.HEART, 1)); step(r); check(r.hp == 5 && r.pickups.isEmpty(), "Full-health Heart is consumed without overhealing");
+        RogueRun expiry = new RogueRun(32); expiry.spawnCooldown = 999f;
+        RogueRun.Pickup expiring = new RogueRun.Pickup(expiry.x + 500f, expiry.y, PickupType.SHIELD, 1);
+        expiring.age = RogueRun.PICKUP_LIFETIME - .01f; expiry.pickups.add(expiring);
+        step(expiry); check(expiry.pickups.contains(expiring), "Roguelike buff pickup remains before 15 seconds");
+        step(expiry); check(!expiry.pickups.contains(expiring), "Roguelike buff pickup disappears at 15 seconds");
+        check(PickupArt.visibleForRoguelike(PickupType.SHIELD, RogueRun.PICKUP_BLINK_START), "Roguelike buff pickup starts its final warning visible");
+        check(!PickupArt.visibleForRoguelike(PickupType.SHIELD, RogueRun.PICKUP_BLINK_START + RogueRun.PICKUP_BLINK_INTERVAL * 1.5f), "Roguelike buff pickup blinks off after 12 seconds");
+        check(PickupArt.visibleForRoguelike(PickupType.SHIELD, RogueRun.PICKUP_BLINK_START + RogueRun.PICKUP_BLINK_INTERVAL * 2.5f), "Roguelike buff pickup blinks back on before expiry");
+        RogueRun.Pickup persistentXp = new RogueRun.Pickup(expiry.x + 500f, expiry.y, PickupType.XP, 4);
+        RogueRun.Pickup persistentCoin = new RogueRun.Pickup(expiry.x + 500f, expiry.y + 100f, PickupType.RUN_COIN, 5);
+        persistentXp.age = persistentCoin.age = RogueRun.PICKUP_LIFETIME + 5f;
+        expiry.pickups.add(persistentXp); expiry.pickups.add(persistentCoin); step(expiry);
+        check(expiry.pickups.contains(persistentXp) && expiry.pickups.contains(persistentCoin), "Roguelike XP and Run Coins do not expire after 15 seconds");
+        check(PickupArt.visibleForRoguelike(PickupType.XP, 30f) && PickupArt.visibleForRoguelike(PickupType.RUN_COIN, 30f), "Roguelike XP and Run Coins never use expiry blinking");
+        RogueRun deaths = new RogueRun(31); deaths.spawnCooldown = 999f;
+        RogueRun.Enemy chaser = new RogueRun.Enemy(301, RogueRun.Kind.CHASER, deaths.x + 300, deaths.y, 0, 20, 0); chaser.warning = 0; deaths.enemies.add(chaser); step(deaths);
+        check(deaths.scoutDeathEvents == 1 && !deaths.enemies.contains(chaser),
+            "One real Roguelike Chaser removal emits exactly one Scout-death audio event");
+        RogueRun.Enemy shooter = new RogueRun.Enemy(302, RogueRun.Kind.SHOOTER, deaths.x + 300, deaths.y, 0, 23, 0); shooter.warning = 0; deaths.enemies.add(shooter); step(deaths);
+        check(deaths.scoutDeathEvents == 1 && deaths.gunnerDeathEvents == 1 && !deaths.enemies.contains(shooter),
+            "One real Roguelike Shooter removal emits exactly one Gunner-death event without another Scout-death event");
+        RogueRun.Enemy tank = new RogueRun.Enemy(303, RogueRun.Kind.TANK, deaths.x + 300, deaths.y, 0, 40, 0); tank.warning = 0; deaths.enemies.add(tank); step(deaths);
+        check(deaths.tankDeathEvents == 1 && !deaths.enemies.contains(tank),
+            "One real Roguelike Tank removal emits exactly one Tank-death event");
     }
     private static void runCoins() {
         RogueRun r = new RogueRun(15); int xp = r.xp, hp = r.hp;
-        r.pickups.add(new RogueRun.Pickup(r.x, r.y, RogueRun.PickupType.RUN_COIN, 20)); step(r);
+        r.pickups.add(new RogueRun.Pickup(r.x, r.y, PickupType.RUN_COIN, 20)); step(r);
         check(r.runCoins == 20 && r.xp == xp && r.hp == hp && r.pickups.isEmpty(), "Run coin adds only run currency");
         RogueRun.Enemy boss = new RogueRun.Enemy(700, RogueRun.Kind.BOSS, r.x + 300, r.y, 0, 80, 0); boss.warning = 0; r.enemies.add(boss); step(r);
-        boolean bossCoin = false; for (RogueRun.Pickup p : r.pickups) if (p.type == RogueRun.PickupType.RUN_COIN && p.value == 100) bossCoin = true;
+        boolean bossCoin = false; for (RogueRun.Pickup p : r.pickups) if (p.type == PickupType.RUN_COIN && p.value == 100) bossCoin = true;
         check(bossCoin, "Boss always drops one 100-value Run Coin");
         RogueRun fresh = new RogueRun(15); check(fresh.runCoins == 0, "Run coins reset for a new expedition");
     }
@@ -156,17 +220,75 @@ public final class RogueRunTest {
         check(r.bossPatternInterval(boss) == 2.1f, "Phases one and two retain 2.1-second pattern downtime");
         r.shots.add(new RogueRun.Shot(boss.x, boss.y, 0, 0, 5000, 1, false)); step(r);
         check(boss.maxHp == 12000 && boss.hp == 9000 && r.bossPhase(boss) == 2 && r.isBossPhaseShifting(boss), "Boss phase one gate clamps at 75 percent");
+        for (int i = 0; i < 380; i++) step(r);
+        check(r.bossTargetLockAttack.active && !r.bossTargetLockAttack.tracking
+                && r.bossTargetLockAttack.shotsFired > 0
+                && boss.bossAttack == RogueRun.BossAttack.NONE && boss.bossSecondaryAttack == RogueRun.BossAttack.NONE,
+            "Each Roguelike phase gate performs the exclusive shared target-lock barrage before legacy patterns");
+        float gatedHp = boss.hp; r.shots.add(new RogueRun.Shot(boss.x, boss.y, 0, 0, 5000, 1, false)); step(r);
+        check(boss.hp == gatedHp, "Roguelike Boss remains invulnerable throughout the threshold attack");
         for (int i = 0; i < 180; i++) step(r);
+        check(r.bossTargetLockAttack.shotsFired == NormalBossTargetLockAttack.SHOT_COUNT,
+            "Roguelike threshold attack fires exactly fifteen high-speed shots");
+        check(r.bossTargetLockAttack.completedEvents == 1, "Roguelike barrage emits exactly one release sound event");
         check(!r.isBossPhaseShifting(boss) && boss.bossAttack == RogueRun.BossAttack.NONE, "Wing Salvo signature releases phase gate after completing");
         r.shots.add(new RogueRun.Shot(boss.x, boss.y, 0, 0, 5000, 1, false)); step(r);
         check(boss.hp == 6000 && r.bossPhase(boss) == 3 && r.isBossPhaseShifting(boss), "Boss phase two gate clamps at 50 percent");
-        for (int i = 0; i < 260; i++) step(r);
+        for (int i = 0; i < 650; i++) step(r);
         check(!r.isBossPhaseShifting(boss) && r.bossPatternInterval(boss) == 1.05f, "Timed Spiral releases phase gate and Phase 3 doubles pattern frequency");
         r.shots.add(new RogueRun.Shot(boss.x, boss.y, 0, 0, 5000, 1, false)); step(r);
         check(boss.hp == 3000 && r.bossPhase(boss) == 4 && r.isBossPhaseShifting(boss), "Boss enrage gate clamps at 25 percent");
-        for (int i = 0; i < 260; i++) step(r);
+        for (int i = 0; i < 650; i++) step(r);
         boss.bossAttackIndex = 2; boss.bossAttackTimer = 0; r.shots.clear(); step(r);
         check(boss.bossAttack == RogueRun.BossAttack.SPIRAL && boss.bossSecondaryAttack == RogueRun.BossAttack.WING_SALVO && r.shots.size() == 18, "Enrage combines independently timed Spiral and Wing patterns");
+    }
+    private static void bossEggHatch() {
+        RogueRun hatch = new RogueRun(611); hatch.spawnCooldown = 999f;
+        RogueRun.Enemy boss = new RogueRun.Enemy(801, RogueRun.Kind.BOSS, hatch.x + 800f, hatch.y, 12000, 80, 0);
+        boss.warning = 0; boss.bossAttackTimer = 999f; hatch.enemies.add(boss); hatch.bossEggAbilityTimer = 0f;
+        step(hatch);
+        check(hatch.bossEggs.size() == RogueRun.BOSS_EGGS_PER_HATCH,
+            "Roguelike Boss reuses the Normal three-egg hatch volley and six-second ability timer");
+        for (int i = 0; i < 220; i++) step(hatch);
+        check(hatch.bossEggs.isEmpty() && hatch.bossHatchlings.size() == 3,
+            "Roguelike eggs retain the shared flight and crack timing before hatching");
+        hatch.bossHatchlings.clear();
+        for (int i = 0; i < 9; i++) { BossEggProjectile egg = new BossEggProjectile(hatch.x + 500, hatch.y, 0, 0); egg.cracking = true; egg.crackAge = BossEggProjectile.CRACK_DURATION; hatch.bossEggs.add(egg); }
+        step(hatch);
+        check(hatch.bossHatchlings.size() == RogueRun.MAX_BOSS_HATCHLINGS,
+            "Roguelike Boss hatchlings share the six-minion active cap");
+
+        RogueRun temporary = new RogueRun(612); temporary.spawnCooldown = 999f;
+        BossHatchling fuse = new BossHatchling(900, temporary.x + 40f, temporary.y); fuse.age = BossHatchling.CHASE_DURATION - .01f; temporary.bossHatchlings.add(fuse);
+        temporary.update(.02f, 0, 0, false, false);
+        check(temporary.hp == 4 && temporary.bossHatchlings.isEmpty() && temporary.bossExplosions.size() == 1
+                && temporary.temporaryHeartRestores.size() == 1,
+            "A Roguelike hatchling chases for three seconds, explodes in range, and temporarily removes one heart");
+        for (int i = 0; i < 370; i++) step(temporary);
+        check(temporary.hp == 5 && temporary.temporaryHeartRestores.isEmpty(),
+            "The temporary Roguelike explosion heart returns after three seconds");
+
+        RogueRun protectedRun = new RogueRun(613); protectedRun.spawnCooldown = 999f; protectedRun.invulnerable = 1f;
+        BossHatchling protectedFuse = new BossHatchling(901, protectedRun.x + 40f, protectedRun.y); protectedFuse.age = BossHatchling.CHASE_DURATION - .01f; protectedRun.bossHatchlings.add(protectedFuse);
+        protectedRun.update(.02f, 0, 0, false, false);
+        check(protectedRun.hp == 5 && protectedRun.temporaryHeartRestores.isEmpty(),
+            "Roguelike hatchling explosion respects player invulnerability");
+
+        RogueRun lethal = new RogueRun(614); lethal.spawnCooldown = 999f; lethal.hp = 1;
+        BossHatchling lethalFuse = new BossHatchling(902, lethal.x + 40f, lethal.y); lethalFuse.age = BossHatchling.CHASE_DURATION - .01f; lethal.bossHatchlings.add(lethalFuse);
+        lethal.update(.02f, 0, 0, false, false);
+        check(lethal.hp == 0 && lethal.state == RogueRun.State.LOST && lethal.temporaryHeartRestores.isEmpty(),
+            "A one-heart Roguelike pilot is defeated immediately by the hatchling explosion");
+
+        RogueRun crimson = new RogueRun(615, NormalCharacter.CRIMSON); crimson.spawnCooldown = 999f; crimson.angle = 0f;
+        RogueRun.Enemy far = new RogueRun.Enemy(903, RogueRun.Kind.CHASER, crimson.x + 600f, crimson.y, 100, 20, 0); far.warning = 0; crimson.enemies.add(far);
+        BossHatchling near = new BossHatchling(904, crimson.x + 160f, crimson.y); crimson.bossHatchlings.add(near);
+        crimson.update(1f / 120f, 0, 0, true, false);
+        check(crimson.shots.size() == 2 && crimson.shots.get(0).target == near && crimson.shots.get(1).target == near,
+            "Roguelike CRIMSON primary rockets prioritize the nearest living target, including Boss hatchlings");
+        int kills = crimson.kills, xp = crimson.xp, pickups = crimson.pickups.size(); near.hp = 0; step(crimson);
+        check(crimson.kills == kills && crimson.xp == xp && crimson.pickups.size() == pickups,
+            "Destroyed Roguelike Boss hatchlings grant no kills, XP, coins, or pickup drops");
     }
     private static void rarityChoices() {
         check(RogueRun.Upgrade.values().length == 35, "All 35 upgrades are present");
@@ -199,13 +321,14 @@ public final class RogueRunTest {
     }
     private static void endings() {
         RogueRun r = new RogueRun(1); r.elapsed = 300; step(r);
-        check(r.bossSpawned && r.isBossWarningPending() && r.enemies.size() == 1 && r.enemies.get(0).kind == RogueRun.Kind.BOSS,
+        check(r.bossSpawned && r.isBossWarningPending() && !r.isBossEncounterActive() && r.enemies.size() == 1 && r.enemies.get(0).kind == RogueRun.Kind.BOSS,
             "Boss appearance requests the shared warning before the encounter becomes active");
         check(r.enemies.get(0).warning > 1000, "Roguelike Boss cannot attack behind its warning overlay");
         float warningX = r.x; r.update(.1f, 1, 0, false, false);
         check(r.x > warningX && r.isBossWarningPending(), "Roguelike player remains responsive while the Boss warning is visible");
         r.beginBossEncounter();
-        check(!r.isBossWarningPending() && r.enemies.get(0).warning == 0, "Warning completion releases the Roguelike Boss exactly once");
+        check(!r.isBossWarningPending() && r.isBossEncounterActive() && r.enemies.get(0).warning == 0,
+            "Warning completion releases the Roguelike Boss and its Boss BGM state exactly once");
         r.enemies.get(0).hp = 0; step(r); check(r.state == RogueRun.State.WON, "Boss death wins run");
         float time = r.elapsed; step(r); check(r.elapsed == time, "Victory freezes simulation");
         r = new RogueRun(1); r.hp = 1; r.invulnerable = 0;

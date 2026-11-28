@@ -1,12 +1,15 @@
 package com.spacechickenkiller.game;
 
 import com.badlogic.gdx.graphics.g2d.SpriteBatch;
+import com.badlogic.gdx.graphics.Texture;
+import com.badlogic.gdx.graphics.g2d.Animation;
 import com.badlogic.gdx.graphics.g2d.TextureRegion;
 import java.util.ArrayList;
 import java.util.List;
 
 /** Presentation only: reuses the shipped pixels, keeping the hull and nozzle roots fixed. */
 final class EnemyExhaustArt {
+    static final float ANIMATED_FRAME_DURATION = .12f;
     // Source-pixel rectangles around the exhaust below each nozzle, for the v0.3.2 art.
     private static final int[][][] JETS = {
         {{457,1056,124,118}, {673,1056,124,118}},
@@ -19,9 +22,11 @@ final class EnemyExhaustArt {
     private final List<Part> hull = new ArrayList<>();
     private final List<Part> flames = new ArrayList<>();
     private final int width, height, kind;
+    private final Animation<TextureRegion> animatedFrames;
 
     EnemyExhaustArt(TextureRegion source, int kind) {
         width = source.getRegionWidth(); height = source.getRegionHeight(); this.kind = kind;
+        animatedFrames = null;
         if (width != 1254 || height != 1254)
             throw new IllegalArgumentException("Enemy exhaust coordinates require the v0.3.2 enemy art");
         hull.add(new Part(source, 0, 0, width, height));
@@ -31,6 +36,26 @@ final class EnemyExhaustArt {
             for (Part part : hull) subtract(source, part, cut, remaining);
             hull.clear(); hull.addAll(remaining); flames.add(cut);
         }
+    }
+
+    /** Uses the teammate's looping enemy sheets while preserving the legacy Tank exhaust treatment. */
+    static EnemyExhaustArt animated(Texture spriteSheet, int kind) {
+        if (kind == 3) return new EnemyExhaustArt(spriteSheet, kind, 112, 96, 8);
+        if (kind == 0 || kind == 1) return new EnemyExhaustArt(spriteSheet, kind, 40, 40, 6);
+        throw new IllegalArgumentException("No animated enemy sheet for kind " + kind);
+    }
+
+    private EnemyExhaustArt(Texture spriteSheet, int kind, int frameWidth, int frameHeight, int expectedFrames) {
+        if (spriteSheet.getWidth() != frameWidth * expectedFrames || spriteSheet.getHeight() != frameHeight)
+            throw new IllegalArgumentException("Unexpected enemy sheet dimensions: "
+                + spriteSheet.getWidth() + "x" + spriteSheet.getHeight());
+        TextureRegion[][] split = TextureRegion.split(spriteSheet, frameWidth, frameHeight);
+        if (split.length != 1 || split[0].length != expectedFrames)
+            throw new IllegalArgumentException("Unexpected enemy sheet frame count: " + expectedFrames);
+        spriteSheet.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        width = frameWidth; height = frameHeight; this.kind = kind;
+        animatedFrames = new Animation<>(ANIMATED_FRAME_DURATION, split[0]);
+        animatedFrames.setPlayMode(Animation.PlayMode.LOOP);
     }
 
     private static void subtract(TextureRegion source, Part p, Part cut, List<Part> out) {
@@ -47,6 +72,12 @@ final class EnemyExhaustArt {
     }
 
     void draw(SpriteBatch batch, float x, float y, float size, float rotation, float time, float phase) {
+        if (animatedFrames != null) {
+            TextureRegion frame = animatedFrames.getKeyFrame(Math.max(0f, time));
+            // Teammate sheets are authored upright. Legacy rotations only apply to the v0.3.2 hull/exhaust pieces.
+            batch.draw(frame, x - size / 2f, y - size / 2f, size, size);
+            return;
+        }
         for (Part part : hull) drawPart(batch, part, x, y, size, rotation, 1f);
         for (int i = 0; i < flames.size(); i++) {
             float length = lengthAt(time, phase, kind, i);

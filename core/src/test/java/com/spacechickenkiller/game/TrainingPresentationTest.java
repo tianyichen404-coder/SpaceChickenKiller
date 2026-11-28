@@ -80,11 +80,17 @@ public final class TrainingPresentationTest {
                 && training.xp() == 0 && training.runCoins() == 0,
             "Training starts with fresh DEFAULT-only Roguelike progression");
 
+        TrainingRogueProgression expiryIsolation = new TrainingRogueProgression();
+        expiryIsolation.dropFirstEnemyRewards(100f, 200f);
+        expiryIsolation.updatePickups(RogueRun.PICKUP_LIFETIME + 1f, -10000f, -10000f);
+        require(expiryIsolation.pickups().size() == 2,
+            "Training tutorial rewards do not inherit Roguelike's 15-second expiry");
+
         training.dropFirstEnemyRewards(100f, 200f);
         require(training.pickups().size() == 2,
             "First scripted enemy death creates physical XP and Run Coin rewards");
-        RogueRun.Pickup xp = find(training, RogueRun.PickupType.XP);
-        RogueRun.Pickup coin = find(training, RogueRun.PickupType.RUN_COIN);
+        RogueRun.Pickup xp = find(training, PickupType.XP);
+        RogueRun.Pickup coin = find(training, PickupType.RUN_COIN);
         require(xp != null && xp.value == TrainingRogueProgression.FIRST_XP_REWARD,
             "First enemy XP drop uses the deterministic tutorial reward");
         require(coin != null && coin.value == TrainingRogueProgression.RUN_COIN_REWARD,
@@ -93,7 +99,7 @@ public final class TrainingPresentationTest {
         TrainingRogueProgression.UpdateResult firstXp = training.updatePickups(0f, xp.x, xp.y);
         require(firstXp.xpCollected == 4 && firstXp.runCoinsCollected == 0 && training.xp() == 4,
             "Physical XP collection uses the real RogueRun pickup rule");
-        coin = find(training, RogueRun.PickupType.RUN_COIN);
+        coin = find(training, PickupType.RUN_COIN);
         TrainingRogueProgression.UpdateResult firstCoin = training.updatePickups(0f, coin.x, coin.y);
         require(firstCoin.runCoinsCollected == 5 && training.runCoins() == 5,
             "Physical Run Coin collection uses the real RogueRun pickup rule");
@@ -161,7 +167,7 @@ public final class TrainingPresentationTest {
         return result;
     }
 
-    private static RogueRun.Pickup find(TrainingRogueProgression training, RogueRun.PickupType type) {
+    private static RogueRun.Pickup find(TrainingRogueProgression training, PickupType type) {
         for (RogueRun.Pickup pickup : training.pickups()) if (pickup.type == type) return pickup;
         return null;
     }

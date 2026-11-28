@@ -78,7 +78,6 @@ public class SettingsContent extends Group {
         refresh();
         return true;
     }
-    public boolean isWaitingForKey() { return waitingFor != null; }
     public void refreshFromSettings() { refresh(); }
     public void cancelRebinding() { if (waitingFor != null) { waitingFor = null; refresh(); } }
     public void disposeContent() { labelFont.dispose(); sectionFont.dispose(); controlFont.dispose(); }

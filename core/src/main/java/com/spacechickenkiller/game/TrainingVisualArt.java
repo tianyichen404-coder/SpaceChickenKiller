@@ -27,8 +27,8 @@ final class TrainingVisualArt implements Disposable {
     private final List<Texture> textures = new ArrayList<>();
     private final GameplayBackgroundArt background;
     private float exhaustTime;
+    private TankArt tankArt;
     private final EnemyExhaustArt[] exhaust = new EnemyExhaustArt[4];
-    private final TextureRegion[] enemies = new TextureRegion[RogueRun.Kind.values().length];
     private final Animation<TextureRegion> idle, left, right, shoot, hit, destroy;
 
     TrainingVisualArt() {
@@ -41,11 +41,10 @@ final class TrainingVisualArt implements Disposable {
             hit = pixelAnimation(art.hitPath, NormalCharacterArt.HIT_FRAME_DURATION, 2, Animation.PlayMode.LOOP);
             destroy = pixelAnimation(art.destroyPath, NormalCharacterArt.DESTROY_FRAME_DURATION, 8, Animation.PlayMode.NORMAL);
             background = new GameplayBackgroundArt();
-            enemies[RogueRun.Kind.CHASER.ordinal()] = smoothRegion("art/v0.3.0/chicken-scout.png");
-            enemies[RogueRun.Kind.SHOOTER.ordinal()] = smoothRegion("art/v0.3.0/chicken-gunner.png");
-            enemies[RogueRun.Kind.TANK.ordinal()] = smoothRegion("art/v0.3.0/chicken-tank.png");
-            enemies[RogueRun.Kind.BOSS.ordinal()] = smoothRegion("art/v0.3.0/chicken-commander.png");
-            for (int i = 0; i < enemies.length; i++) exhaust[i] = new EnemyExhaustArt(enemies[i], i);
+            exhaust[RogueRun.Kind.CHASER.ordinal()] = EnemyExhaustArt.animated(pixelTexture("art/v0.3.0/enemies/chicken-scout.png"), RogueRun.Kind.CHASER.ordinal());
+            exhaust[RogueRun.Kind.SHOOTER.ordinal()] = EnemyExhaustArt.animated(pixelTexture("art/v0.3.0/enemies/chicken-gunner.png"), RogueRun.Kind.SHOOTER.ordinal());
+            tankArt = new TankArt();
+            exhaust[RogueRun.Kind.BOSS.ordinal()] = EnemyExhaustArt.animated(pixelTexture("art/v0.3.0/enemies/chicken-commander.png"), RogueRun.Kind.BOSS.ordinal());
         } catch (RuntimeException error) { dispose(); throw error; }
     }
 
@@ -74,7 +73,8 @@ final class TrainingVisualArt implements Disposable {
     void drawTutorialEnemy(SpriteBatch batch, RogueRun.Kind kind, float x, float y, float size,
                            float facingRadians, float alpha) {
         batch.setColor(1f, 1f, 1f, alpha);
-        exhaust[kind.ordinal()].draw(batch, x, y, size, facingRadians * MathUtils.radiansToDegrees - 90f,
+        if (kind == RogueRun.Kind.TANK) tankArt.draw(batch, x, y, size, (TankShield)null, exhaustTime);
+        else exhaust[kind.ordinal()].draw(batch, x, y, size, facingRadians * MathUtils.radiansToDegrees - 90f,
             exhaustTime, kind.ordinal() * 1.7f);
         batch.setColor(Color.WHITE);
     }
@@ -85,6 +85,14 @@ final class TrainingVisualArt implements Disposable {
         texture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
         texture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge);
         return new TextureRegion(texture);
+    }
+
+    private Texture pixelTexture(String path) {
+        Texture texture = new Texture(Gdx.files.internal(path), false);
+        textures.add(texture);
+        texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
+        texture.setWrap(Texture.TextureWrap.ClampToEdge, Texture.TextureWrap.ClampToEdge);
+        return texture;
     }
 
     private Animation<TextureRegion> pixelAnimation(String path, float duration, int frames, Animation.PlayMode playMode) {
@@ -100,6 +108,7 @@ final class TrainingVisualArt implements Disposable {
     }
 
     @Override public void dispose() {
+        if (tankArt != null) tankArt.dispose();
         background.dispose();
         for (Texture texture : textures) texture.dispose();
         textures.clear();

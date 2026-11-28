@@ -11,13 +11,13 @@
     },
     {
       "key": "chicken-scout",
-      "file": "assets/art/v0.3.0/chicken-scout.png",
+      "file": "assets/art/v0.3.0/enemies/chicken-scout.png",
       "transparent": true,
       "prompt": "Use case: stylized-concept. Asset type: production PNG sprite for a top-down 2D space shooter, Space Chicken Killer. Polished hand-painted hard-surface sci-fi game art, clean bevels, crisp readable silhouette, stylized but detailed metal panels, bright rim edges, restrained surface wear. True orthographic overhead view, ship nose pointing straight UP toward 12 o'clock, symmetric plan view, no perspective tilt. ONE complete isolated ship centered with 8 percent transparent padding on every side. The ship fills about 82 percent of a square 1024x1024 image. Actual transparent background, no checkerboard drawn, no floor, no drop shadow, no text or labels, no UI, no watermark. Short subtle engine glow only at the rear, no long trails, no detached parts. Bold major shapes must remain readable at 64 pixels. Subject: a CHICKEN-inspired enemy SCOUT SPACECRAFT, not an organic bird. Compact pear-shaped ivory armored central fuselage, two swept mechanical feather-shaped wings, short golden triangular beak-shaped nose at the TOP, paired dark angry cockpit windows resembling eyes, three red raised crest/comb armor plates on central dorsal spine behind the nose. Red wattle-like armored accents below the cockpit, golden tail thrusters. Small fast chaser, compact round body and simple white wings; chicken identity immediately obvious. No legs or actual feathers."
     },
     {
       "key": "chicken-gunner",
-      "file": "assets/art/v0.3.0/chicken-gunner.png",
+      "file": "assets/art/v0.3.0/enemies/chicken-gunner.png",
       "transparent": true,
       "prompt": "Use case: stylized-concept. Asset type: production PNG sprite for a top-down 2D space shooter, Space Chicken Killer. Polished hand-painted hard-surface sci-fi game art, clean bevels, crisp readable silhouette, stylized but detailed metal panels, bright rim edges, restrained surface wear. True orthographic overhead view, ship nose pointing straight UP toward 12 o'clock, symmetric plan view, no perspective tilt. ONE complete isolated ship centered with 8 percent transparent padding on every side. The ship fills about 82 percent of a square 1024x1024 image. Actual transparent background, no checkerboard drawn, no floor, no drop shadow, no text or labels, no UI, no watermark. Short subtle engine glow only at the rear, no long trails, no detached parts. Bold major shapes must remain readable at 64 pixels. Subject: a CHICKEN-inspired enemy GUNSHIP SPACECRAFT, not an organic bird. Ivory armored chicken-like central fuselage with metallic golden triangular beak-shaped nose at the TOP, two dark angry eye-like cockpit windows, red comb plates on centerline. Distinctive VIOLET and white segmented mechanical feather wings, ONE large forward plasma cannon mounted on each wing, twin magenta reactor vents at rear. Wide twin-gun silhouette distinguishes it from the small scout. The same fleet design language: ivory metal, red crest, gold beak; purple weapons and accents. No legs, no real feathers."
     },
@@ -29,7 +29,7 @@
     },
     {
       "key": "chicken-commander",
-      "file": "assets/art/v0.3.0/chicken-commander.png",
+      "file": "assets/art/v0.3.0/enemies/chicken-commander.png",
       "transparent": true,
       "prompt": "Use case: stylized-concept. Asset type: production PNG sprite for a top-down 2D space shooter, Space Chicken Killer. Polished hand-painted hard-surface sci-fi game art, clean bevels, crisp readable silhouette, stylized but detailed metal panels, bright rim edges, restrained surface wear. True orthographic overhead view, ship nose pointing straight UP toward 12 o'clock, symmetric plan view, no perspective tilt. ONE complete isolated ship centered with 8 percent transparent padding on every side. The ship fills about 82 percent of a square 1024x1024 image. Actual transparent background, no checkerboard drawn, no floor, no drop shadow, no text or labels, no UI, no watermark. Short subtle engine glow only at the rear, no long trails, no detached parts. Bold major shapes must remain readable at 64 pixels. Subject: BROOD COMMANDER, the imposing CHICKEN-inspired BOSS BATTLESHIP. Mechanically engineered spacecraft, NOT a real bird. Wide imposing ivory armored body with majestic layered mechanical feather wing arrays, deep crimson secondary armor, brilliant golden triangular beak-shaped prow at TOP, paired narrow dark angry cockpit windows with gold highlights, a large crimson five-plate crest along dorsal centerline. Four large engine pods, paired side cannons, intricate silver mechanical joints. Distinctive powerful broad-wing silhouette, same ivory/red/gold chicken fleet design as scout, but much more elaborate and commanding. No legs, no actual feathers, no scene or background."
     },

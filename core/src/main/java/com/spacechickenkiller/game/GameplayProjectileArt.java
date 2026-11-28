@@ -39,11 +39,6 @@ final class GameplayProjectileArt implements Disposable {
             : MathUtils.atan2(velocityY, velocityX) * MathUtils.radiansToDegrees - 90f;
     }
 
-    /** Existing hostile shots had no rotation presentation, so the egg sheet stays upright. */
-    void drawEnemyProjectile(SpriteBatch batch, float x, float y, float elapsed) {
-        drawEnemyProjectile(batch, x, y, elapsed, 1f);
-    }
-
     /** Visual-only scale keeps mode-specific readability separate from combat collision data. */
     void drawEnemyProjectile(SpriteBatch batch, float x, float y, float elapsed, float displayScale) {
         drawCentered(batch, enemyEgg.getKeyFrame(elapsed), x, y, 0f, displayScale);

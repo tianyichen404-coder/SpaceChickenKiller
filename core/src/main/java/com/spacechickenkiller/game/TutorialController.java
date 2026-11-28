@@ -170,7 +170,6 @@ public class TutorialController {
     public State getState() { return state; }
     public Phase getPhase() { return phase; }
     public boolean isWorldGameplayActive() { return state != State.FAILED && (phase == Phase.ACTIVE_MOVEMENT || phase == Phase.ACTIVE_AIMING || phase == Phase.ACTIVE_TARGET || phase == Phase.ACTIVE_REWARD_PICKUPS || phase == Phase.ACTIVE_CHASERS || phase == Phase.ACTIVE_UPGRADE_TEST || phase == Phase.ACTIVE_SHOOTER || phase == Phase.ACTIVE_HEART_PICKUP || phase == Phase.ABILITY_WARNING || phase == Phase.ABILITY_WAVE_APPROACH || phase == Phase.ACTIVE_ABILITY || phase == Phase.ABILITY_RESOLVING); }
-    public boolean isPresentationActive() { return !isWorldGameplayActive() && phase != Phase.COMPLETE; }
     public boolean isMovementTrainingActive() { return phase == Phase.ACTIVE_MOVEMENT; }
     public boolean isAimTrainingActive() { return phase == Phase.ACTIVE_AIMING; }
     public boolean isTargetTrainingActive() { return phase == Phase.ACTIVE_TARGET; }

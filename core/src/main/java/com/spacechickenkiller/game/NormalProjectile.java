@@ -10,7 +10,7 @@ public final class NormalProjectile {
     public final Type type;
     /** Launch coordinates are retained for deterministic muzzle tests and presentation. */
     public final float launchX, launchY;
-    public NormalEnemy target;
+    public NormalRocketTarget target;
     public float smokeTimer;
     /** CRIMSON rockets use one heading for both physics and visual orientation. */
     public float headingRadians, speed, flightAge;
@@ -21,7 +21,7 @@ public final class NormalProjectile {
     }
 
     private NormalProjectile(float x, float y, float vx, float vy, float damage, boolean hostile, boolean ability,
-                             Type type, NormalEnemy target) {
+                             Type type, NormalRocketTarget target) {
         this.x = launchX = x; this.y = launchY = y; this.vx = vx; this.vy = vy; this.damage = damage;
         this.hostile = hostile; this.ability = ability;
         this.type = type; this.target = target;
@@ -31,15 +31,19 @@ public final class NormalProjectile {
         life = crimsonRocket() ? NormalLevelController.CRIMSON_ROCKET_LIFETIME : ability ? 1.65f : hostile ? 8 : 2;
     }
 
-    static NormalProjectile crimsonRocket(float x, float y, NormalEnemy target) {
+    static NormalProjectile crimsonRocket(float x, float y, NormalRocketTarget target) {
+        return crimsonRocket(x, y, target, NormalLevelController.CRIMSON_ROCKET_DAMAGE);
+    }
+
+    static NormalProjectile crimsonRocket(float x, float y, NormalRocketTarget target, float damage) {
         NormalProjectile rocket = new NormalProjectile(x, y, 0, NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED,
-            NormalLevelController.CRIMSON_ROCKET_DAMAGE, false, false, Type.CRIMSON_ROCKET, target);
+            damage, false, false, Type.CRIMSON_ROCKET, target);
         rocket.headingRadians = (float)Math.PI / 2f;
         rocket.speed = NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED;
         return rocket;
     }
 
-    static NormalProjectile crimsonAbilityRocket(float x, float y, NormalEnemy target) {
+    static NormalProjectile crimsonAbilityRocket(float x, float y, NormalRocketTarget target) {
         NormalProjectile rocket = new NormalProjectile(x, y, 0, NormalLevelController.CRIMSON_ROCKET_INITIAL_SPEED,
             NormalLevelController.CRIMSON_MISSILE_STORM_DAMAGE, false, true, Type.CRIMSON_ABILITY_ROCKET, target);
         rocket.headingRadians = (float)Math.PI / 2f;

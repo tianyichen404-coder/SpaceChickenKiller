@@ -10,7 +10,6 @@ public class PlayerProgress {
     private static final String TRAINING_COMPLETED_KEY = "trainingCompleted";
     private int lives = 3;
     private int coins;
-    private int pendingRunRewards;
     private boolean trainingCompleted;
     private final Preferences preferences;
 
@@ -21,10 +20,6 @@ public class PlayerProgress {
     }
     public int getLives() { return lives; }
     public void setLives(int value) { lives = Math.max(0, value); }
-    public int getCoins() { return coins; }
-    /** Permanent currency updates are persisted immediately. */
-    public void addCoins(int amount) { coins = Math.max(0, coins + amount); savePermanentProgress(); }
-    public boolean isTrainingCompleted() { return trainingCompleted; }
     /** @return true only when this call grants the one-time Training completion reward. */
     public boolean claimTrainingCompletionReward(int amount) {
         if (trainingCompleted) return false;
@@ -33,12 +28,7 @@ public class PlayerProgress {
         savePermanentProgress();
         return true;
     }
-    public int getPendingRunRewards() { return pendingRunRewards; }
-    public void addPendingRunRewards(int amount) { pendingRunRewards = Math.max(0, pendingRunRewards + amount); }
-    public void commitPendingRunRewards() { addCoins(pendingRunRewards); pendingRunRewards = 0; }
-    /** Restarts discard only uncommitted level rewards; permanent coins remain intact. */
-    public void discardPendingRunRewards() { pendingRunRewards = 0; }
-    public void resetRunState() { lives = 3; discardPendingRunRewards(); }
+    public void resetRunState() { lives = 3; }
     private void savePermanentProgress() {
         preferences.putInteger(COINS_KEY, coins);
         preferences.putBoolean(TRAINING_COMPLETED_KEY, trainingCompleted);

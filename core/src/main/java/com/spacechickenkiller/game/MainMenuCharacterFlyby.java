@@ -26,11 +26,13 @@ final class MainMenuCharacterFlyby extends Actor implements Disposable {
     private static final float DISPLAY_Y = 338f, ENTRY_Y = -230f, EXIT_Y = MenuHubScreen.HEIGHT + 110f;
     private static final float PAGE_EXIT_DURATION = .54f;
     private final MainMenuCharacterCycle cycle = new MainMenuCharacterCycle();
-    private final PreviewVisual pixel = new PreviewVisual(NormalCharacter.DEFAULT);
-    private final PreviewVisual crimson = new PreviewVisual(NormalCharacter.CRIMSON);
+    private final PreviewVisual pixel;
+    private final PreviewVisual crimson;
     private MainMenuCharacterCycle.Character lastCharacter = cycle.character();
 
     MainMenuCharacterFlyby() {
+        pixel = new PreviewVisual(NormalCharacter.DEFAULT);
+        crimson = new PreviewVisual(NormalCharacter.CRIMSON);
         setBounds(0f, 0f, MenuHubScreen.WIDTH, MenuHubScreen.HEIGHT);
         setTouchable(Touchable.disabled);
     }
@@ -140,7 +142,9 @@ final class MainMenuCharacterFlyby extends Actor implements Disposable {
                 shipY + CharacterRoster.PREVIEW_MUZZLE_Y));
             projectiles.add(new PreviewProjectile(shipX + CharacterRoster.PREVIEW_RIGHT_MUZZLE_X,
                 shipY + CharacterRoster.PREVIEW_MUZZLE_Y));
-            if (crimson) muzzleFlashRemaining = NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION;
+            if (crimson) {
+                muzzleFlashRemaining = NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION;
+            }
         }
 
         void draw(Batch batch, float alpha, float shipX, float shipY, float pageOffsetX, float pageOffsetY) {

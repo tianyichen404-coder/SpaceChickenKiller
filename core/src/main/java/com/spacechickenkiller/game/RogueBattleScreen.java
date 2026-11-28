@@ -21,6 +21,7 @@ import com.badlogic.gdx.scenes.scene2d.Stage;
 /** A separate expedition screen: training and its saved progress remain owned by the tutorial. */
 public final class RogueBattleScreen extends ScreenAdapter {
     private static final float W = RoguelikeWorld.VIEW_WIDTH, H = RoguelikeWorld.VIEW_HEIGHT, STEP = 1f / 120;
+    static final int BOSS_INDICATOR_FONT_SIZE = 40;
     private static final Color CYAN = new Color(.35f, .88f, 1, 1);
     private final Main game;
     private final GameSettings settings;
@@ -33,18 +34,21 @@ public final class RogueBattleScreen extends ScreenAdapter {
     private final BossWarningOverlay bossWarning = new BossWarningOverlay();
     private final RogueArt art;
     private final GameplayProjectileArt projectileArt;
+    private final PickupArt pickupArt = new PickupArt();
     private final Stage pauseSettingsStage;
     private final Texture pauseSettingsPixel;
     private final SettingsContent pauseSettingsContent;
-    /** Shared visual only; RogueRun keeps all pickup collision, heal and drop rules. */
-    private final Texture heartPickupTexture = sharedHeartPickupTexture();
     // Expedition UI uses the shared terminal-style face; BossWarningOverlay owns its
     // intentionally mixed alert typography separately.
     private final BitmapFont small = GameFonts.system(22), normal = GameFonts.system(29), title = GameFonts.system(56);
+    private final BitmapFont bossIndicatorFont = GameFonts.system(BOSS_INDICATOR_FONT_SIZE);
     private final Vector2 pointer = new Vector2();
     private final InputAdapter input;
     private float accumulator;
     private boolean navigationQueued, showingPauseSettings;
+    private RogueRun.State previousState = RogueRun.State.PLAYING;
+    private int observedMissileLaunchEvents, observedPixelShootEvents, observedXpPickupEvents, observedEmpPickupEvents, observedScoutDeathEvents,
+        observedGunnerDeathEvents, observedTankDeathEvents;
 
     public RogueBattleScreen(Main game) {
         this.game = game; settings = game.getSettings();
@@ -56,6 +60,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
         pauseSettingsStage = new Stage(hud);
         pauseSettingsContent = new SettingsContent(settings, pauseSettingsPixel, 255f, 245f, 1090f, 330f, 1060f, 180f, 250f, 52f, true);
         pauseSettingsStage.addActor(pauseSettingsContent);
+        UiClickSound.attach(pauseSettingsStage, game.getAudio());
         pauseSettingsStage.getRoot().setVisible(false);
         camera.position.set(run.x, run.y, 0); camera.update();
         input = new InputAdapter() {
@@ -76,23 +81,23 @@ public final class RogueBattleScreen extends ScreenAdapter {
                 if (button != Input.Buttons.LEFT || navigationQueued || !inside(sx, sy)) return false;
                 if (showingPauseSettings) {
                     hud.unproject(pointer.set(sx, sy));
-                    if (hit(235, 180, 250, 52)) { hidePauseSettings(); return true; }
+                    if (hit(235, 180, 250, 52)) { game.getAudio().playUiClick(); hidePauseSettings(); return true; }
                     return pauseSettingsStage.touchDown(sx, sy, p, button);
                 }
                 if (run.state == RogueRun.State.PLAYING) { aim(sx, sy); return true; }
                 hud.unproject(pointer.set(sx, sy));
                 if (run.state == RogueRun.State.UPGRADE) {
-                    if (RogueUpgradeOverlay.rerollAt(pointer.x, pointer.y)) { run.rerollUpgrades(); return true; }
+                    if (RogueUpgradeOverlay.rerollAt(pointer.x, pointer.y)) { game.getAudio().playUiClick(); run.rerollUpgrades(); return true; }
                     int choice = RogueUpgradeOverlay.choiceAt(pointer.x, pointer.y, run.choices.size());
-                    if (choice >= 0) { run.choose(choice); accumulator = 0; }
+                    if (choice >= 0) { game.getAudio().playUiClick(); run.choose(choice); accumulator = 0; }
                 } else if (run.state == RogueRun.State.PAUSED) {
-                    if (hit(565, 435, 470, 65)) run.togglePause();
-                    else if (hit(565, 365, 470, 65)) showPauseSettings();
-                    else if (hit(565, 295, 470, 65)) navigate(true);
-                    else if (hit(565, 215, 470, 65)) navigate(false);
+                    if (hit(565, 435, 470, 65)) { game.getAudio().playUiClick(); run.togglePause(); }
+                    else if (hit(565, 365, 470, 65)) { game.getAudio().playUiClick(); showPauseSettings(); }
+                    else if (hit(565, 295, 470, 65)) { game.getAudio().playUiClick(); navigate(true); }
+                    else if (hit(565, 215, 470, 65)) { game.getAudio().playUiClick(); navigate(false); }
                 } else {
-                    if (hit(565, 340, 470, 65)) navigate(true);
-                    else if (hit(565, 245, 470, 65)) navigate(false);
+                    if (hit(565, 340, 470, 65)) { game.getAudio().playUiClick(); navigate(true); }
+                    else if (hit(565, 245, 470, 65)) { game.getAudio().playUiClick(); navigate(false); }
                 }
                 return true;
             }
@@ -103,6 +108,9 @@ public final class RogueBattleScreen extends ScreenAdapter {
                 if (showingPauseSettings) return pauseSettingsStage.touchDragged(x, y, pointerIndex);
                 if (run.state == RogueRun.State.PLAYING && inside(x, y)) aim(x, y);
                 return true;
+            }
+            @Override public boolean mouseMoved(int x, int y) {
+                return showingPauseSettings && pauseSettingsStage.mouseMoved(x, y);
             }
         };
     }
@@ -134,7 +142,8 @@ public final class RogueBattleScreen extends ScreenAdapter {
         run.angle = RoguelikeWorld.aimAngle(run.x, run.y, pointer.x, pointer.y);
     }
     private boolean held(GameSettings.KeyBinding key) { return Gdx.input.isKeyPressed(settings.getKeyBinding(key)); }
-    @Override public void show() { Gdx.input.setInputProcessor(input); }
+    @Override public void show() { game.getAudio().startRoguelikeMusic(run.isBossEncounterActive()); Gdx.input.setInputProcessor(input); }
+    private int observedHatchlingExplosionEvents;
     @Override public void render(float delta) {
         if (navigationQueued) return;
         // The warning only keeps the Boss inactive; the player and current encounter continue to update.
@@ -147,12 +156,28 @@ public final class RogueBattleScreen extends ScreenAdapter {
                     camera.position.x, camera.position.y, camera.viewportWidth, camera.viewportHeight, camera.zoom);
                 accumulator -= STEP;
             }
-            if (run.isBossWarningPending()) bossWarning.start();
+            playPendingWeaponSounds();
+            if (run.isBossWarningPending() && !bossWarning.isActive()) {
+                bossWarning.start();
+                game.getAudio().startBossWarning();
+            }
         } else accumulator = 0;
-        if (bossWarning.isActive() && bossWarning.update(delta)) {
-            run.beginBossEncounter();
-            accumulator = 0;
+        if (run.state == RogueRun.State.LOST && previousState != RogueRun.State.LOST)
+            game.getAudio().playPlayerShipExplosion();
+        game.getAudio().syncHatchlings(run.state == RogueRun.State.LOST || run.state == RogueRun.State.WON ? java.util.Collections.emptyList() : run.bossHatchlings,
+            run.state == RogueRun.State.PLAYING);
+        game.getAudio().playHatchlingExplosions(run.hatchlingExplosionEvents - observedHatchlingExplosionEvents);
+        observedHatchlingExplosionEvents = run.hatchlingExplosionEvents;
+        previousState = run.state;
+        if (bossWarning.isActive()) {
+            game.getAudio().updateBossWarningVolume();
+            if (bossWarning.update(delta)) {
+                game.getAudio().stopBossWarning();
+                run.beginBossEncounter();
+                accumulator = 0;
+            }
         }
+        game.getAudio().startRoguelikeMusic(run.isBossEncounterActive());
         RoguelikeWorld.followCamera(camera, run.x, run.y, settings.isCameraLockEnabled(), delta);
         if (run.state == RogueRun.State.PLAYING && run.invulnerable > 1.1f && settings.getScreenShake() != GameSettings.ScreenShake.OFF) {
             float amount = settings.getScreenShake() == GameSettings.ScreenShake.HIGH ? 6 : 2;
@@ -164,6 +189,36 @@ public final class RogueBattleScreen extends ScreenAdapter {
         hud.apply(); drawHud();
         if (showingPauseSettings) { pauseSettingsStage.act(delta); pauseSettingsStage.draw(); }
         bossWarning.draw(shapes, batch, (OrthographicCamera)hud.getCamera());
+    }
+    private int observedBossLockReleaseEvents;
+    private int observedNovaBurstEvents;
+    private void playPendingWeaponSounds() {
+        if (run.novaBurstEvents > observedNovaBurstEvents) game.getAudio().playNovaBurst();
+        observedNovaBurstEvents = run.novaBurstEvents;
+        if (run.bossTargetLockAttack.completedEvents > observedBossLockReleaseEvents)
+            game.getAudio().playBossLockRelease();
+        observedBossLockReleaseEvents = run.bossTargetLockAttack.completedEvents;
+        int pending = run.missileLaunchEvents - observedMissileLaunchEvents;
+        if (pending > 0) game.getAudio().playMissileLaunches(pending);
+        observedMissileLaunchEvents = run.missileLaunchEvents;
+        pending = run.pixelShootEvents - observedPixelShootEvents;
+        if (pending > 0) game.getAudio().playPixelShoots(pending);
+        observedPixelShootEvents = run.pixelShootEvents;
+        pending = run.xpPickupEvents - observedXpPickupEvents;
+        if (pending > 0) game.getAudio().playXpPickups(pending);
+        observedXpPickupEvents = run.xpPickupEvents;
+        pending = run.pickupBuffs.empPickupEvents() - observedEmpPickupEvents;
+        if (pending > 0) game.getAudio().playEmpPickups(pending);
+        observedEmpPickupEvents = run.pickupBuffs.empPickupEvents();
+        pending = run.scoutDeathEvents - observedScoutDeathEvents;
+        if (pending > 0) game.getAudio().playChickenScoutDeaths(pending);
+        observedScoutDeathEvents = run.scoutDeathEvents;
+        pending = run.gunnerDeathEvents - observedGunnerDeathEvents;
+        if (pending > 0) game.getAudio().playChickenGunnerDeaths(pending);
+        observedGunnerDeathEvents = run.gunnerDeathEvents;
+        pending = run.tankDeathEvents - observedTankDeathEvents;
+        if (pending > 0) game.getAudio().playChickenTankDeaths(pending);
+        observedTankDeathEvents = run.tankDeathEvents;
     }
     private void drawWorld() {
         batch.setProjectionMatrix(camera.combined);
@@ -177,17 +232,23 @@ public final class RogueBattleScreen extends ScreenAdapter {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         RoguelikeWorld.drawForeground(shapes);
         shapes.end();
-        RoguePickupArt.drawPass(shapes, run.pickups);
+        pickupArt.drawRoguelikeProceduralPass(shapes, run.pickups);
 
         batch.begin();
         batch.setColor(Color.WHITE);
-        for (RogueRun.Pickup p : run.pickups) if (p.type == RogueRun.PickupType.HEART) drawHeartPickup(p);
+        pickupArt.drawRoguelikeSpritePass(batch, run.pickups);
+        for (TankDeath death : run.tankDeaths) art.tankDeath(batch, death, run.elapsed);
         // Group by texture so crowded waves do not require one texture switch per ship.
         for (RogueRun.Kind kind : RogueRun.Kind.values()) {
             for (RogueRun.Enemy e : run.enemies) {
                 if (e.kind == kind && e.warning <= 0) art.enemy(batch, e, run.x, run.y);
             }
         }
+        for (BossHatchling hatchling : run.bossHatchlings)
+            art.bossHatchling(batch, hatchling, settings.isDamageFlashEnabled());
+        for (BossEggProjectile egg : run.bossEggs)
+            projectileArt.drawEnemyProjectile(batch, egg.x, egg.y, run.elapsed,
+                GameplayProjectileArt.ENEMY_PROJECTILE_DISPLAY_SCALE);
         if (run.invulnerable <= 0 || (int)(run.invulnerable * 12) % 2 == 0)
         art.player(batch, run);
         batch.end();
@@ -200,16 +261,54 @@ public final class RogueBattleScreen extends ScreenAdapter {
             shapes.setColor(.18f, .82f, 1f, .22f); shapes.circle(run.x + dx, run.y + dy, 17f, 16);
             shapes.setColor(.72f, .96f, 1f, 1f); shapes.circle(run.x + dx, run.y + dy, 8f, 12);
         }
+        PickupEffectArt.draw(shapes, run.pickupBuffs, run.x, run.y, run.elapsed);
         for (RogueRun.Enemy e : run.enemies) {
             if (e.warning > 0) {
                 shapes.setColor(1, .3f, .15f, .22f); shapes.circle(e.x, e.y, 9, 12);
-            } else if (e.hp < e.maxHp) {
+            } else if (e.hp > 0f && (e.hp < e.maxHp || e.tankShield != null)) {
                 float barY = e.y + e.radius * 1.4f + 6;
                 shapes.setColor(.08f, .02f, .07f, .9f);
                 shapes.rect(e.x - e.radius, barY, e.radius * 2, 4);
                 shapes.setColor(e.kind == RogueRun.Kind.BOSS ? BossPhaseHudColors.forPhase(run.bossPhase(e)) : new Color(1, .3f, .4f, 1));
                 shapes.rect(e.x - e.radius, barY, e.radius * 2 * Math.max(0, e.hp / e.maxHp), 4);
+                if (e.tankShield != null) {
+                    shapes.setColor(.08f, .18f, .25f, .95f); shapes.rect(e.x - e.radius, barY - 6f, e.radius * 2, 4f);
+                    shapes.setColor(.55f, .85f, 1f, 1f); shapes.rect(e.x - e.radius, barY - 6f, e.radius * 2 * e.tankShield.fraction(), 4f);
+                }
             }
+        }
+        for (BossHatchling hatchling : run.bossHatchlings) {
+            if (hatchling.hp <= 0f) continue;
+            float barY = hatchling.y + BossHatchling.RADIUS + 11f;
+            shapes.setColor(.08f, .02f, .07f, .9f); shapes.rect(hatchling.x - 25f, barY, 50f, 4f);
+            shapes.setColor(.24f, .94f, .72f, 1f); shapes.rect(hatchling.x - 25f, barY, 50f * hatchling.healthFraction(), 4f);
+            float fuse = hatchling.fuseProgress();
+            if (fuse > 0f) {
+                float ring = 23f + fuse * 11f;
+                shapes.setColor(.76f + fuse * .24f, 1f, .18f, .30f + fuse * .45f);
+                for (int i = 0; i < 12; i++) {
+                    double markerAngle = i * Math.PI / 6d;
+                    shapes.circle(hatchling.x + (float)Math.cos(markerAngle) * ring,
+                        hatchling.y + (float)Math.sin(markerAngle) * ring, 2f + fuse * 1.5f, 6);
+                }
+            }
+        }
+        for (BossEggProjectile egg : run.bossEggs) if (egg.cracking) {
+            float progress = RogueRun.clamp(egg.crackAge / BossEggProjectile.CRACK_DURATION, 0f, 1f);
+            float radius = 15f + progress * 13f;
+            shapes.setColor(1f, .88f, .48f, 1f - progress);
+            for (int i = 0; i < 8; i++) {
+                double markerAngle = i * Math.PI / 4d;
+                shapes.circle(egg.x + (float)Math.cos(markerAngle) * radius,
+                    egg.y + (float)Math.sin(markerAngle) * radius, 2.5f, 6);
+            }
+        }
+        for (RogueRun.BossExplosion explosion : run.bossExplosions) {
+            float progress = RogueRun.clamp(explosion.age / RogueRun.BossExplosion.LIFETIME, 0f, 1f);
+            float radius = BossHatchling.EXPLOSION_RADIUS * (.25f + progress * .75f);
+            shapes.setColor(.32f, 1f, .12f, (1f - progress) * .20f); shapes.circle(explosion.x, explosion.y, radius, 40);
+            shapes.setColor(1f, .82f, .18f, (1f - progress) * .42f); shapes.circle(explosion.x, explosion.y, radius * .57f, 32);
+            shapes.setColor(1f, 1f, .82f, (1f - progress) * .72f); shapes.circle(explosion.x, explosion.y, radius * .22f, 24);
         }
         for (RogueRun.RocketSmoke smoke : run.rocketSmoke) {
             float alpha = Math.max(0f, 1f - smoke.age / RogueRun.RocketSmoke.LIFETIME);
@@ -259,6 +358,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
             shapes.circle(e.x, e.y, 8 + (.45f - e.life) * 65, 20);
         }
         shapes.end();
+        drawBossTargetLockReticle();
         if (settings.isDamageNumbersEnabled()) {
             batch.begin();
             for (RogueRun.Effect e : run.effects) if (!e.hurt) {
@@ -267,6 +367,30 @@ public final class RogueBattleScreen extends ScreenAdapter {
             batch.end();
         }
         Gdx.gl.glDisable(GL20.GL_BLEND);
+    }
+    private void drawBossTargetLockReticle() {
+        NormalBossTargetLockAttack attack = run.bossTargetLockAttack;
+        if (!attack.active) return;
+        shapes.begin(ShapeRenderer.ShapeType.Filled);
+        float pulse = .5f + .5f * sin(run.elapsed * (attack.tracking ? 8f : 15f));
+        float radius = (attack.tracking ? 38f : 42f) + pulse * 5f;
+        drawTargetLockMarks(attack.targetX, attack.targetY, radius + 3f, 5f, .024f, .063f, .12f, .92f);
+        boolean confirmationFlash = !attack.tracking && attack.lockedElapsed <= .12f;
+        if (attack.tracking) drawTargetLockMarks(attack.targetX, attack.targetY, radius, 3f, 1f, .847f, .29f, .96f);
+        else if (confirmationFlash) drawTargetLockMarks(attack.targetX, attack.targetY, radius, 4f, 1f, 1f, 1f, 1f);
+        else drawTargetLockMarks(attack.targetX, attack.targetY, radius, 4f, 1f, .624f, .18f, 1f);
+        if (!attack.tracking) {
+            shapes.setColor(1f, .97f, .82f, 1f);
+            shapes.rect(attack.targetX - 13f, attack.targetY - 1.5f, 9f, 3f); shapes.rect(attack.targetX + 4f, attack.targetY - 1.5f, 9f, 3f);
+            shapes.rect(attack.targetX - 1.5f, attack.targetY - 13f, 3f, 9f); shapes.rect(attack.targetX - 1.5f, attack.targetY + 4f, 3f, 9f);
+        }
+        shapes.end();
+    }
+    private void drawTargetLockMarks(float x,float y,float radius,float thickness,float red,float green,float blue,float alpha) {
+        shapes.setColor(red,green,blue,alpha);
+        shapes.rect(x-radius-11f,y-thickness/2f,19f,thickness); shapes.rect(x+radius-8f,y-thickness/2f,19f,thickness);
+        shapes.rect(x-thickness/2f,y-radius-11f,thickness,19f); shapes.rect(x-thickness/2f,y+radius-8f,thickness,19f);
+        for(int i=0;i<16;i++){double markerAngle=i*Math.PI/8d;shapes.circle(x+(float)Math.cos(markerAngle)*radius,y+(float)Math.sin(markerAngle)*radius,thickness*.72f,6);}
     }
     private void blend() {
         Gdx.gl.glEnable(GL20.GL_BLEND);
@@ -318,15 +442,22 @@ public final class RogueBattleScreen extends ScreenAdapter {
                 1325, 125, run.abilityCooldown <= 0f ? Color.WHITE : CYAN);
             text(small, "Click / drag to aim   |   " + key(GameSettings.KeyBinding.SHOOT) + " fire   |   ESC pause", 670, 42, CYAN);
             text(small, "MOVE " + key(GameSettings.KeyBinding.MOVE_UP) + "/" + key(GameSettings.KeyBinding.MOVE_LEFT) + "/" + key(GameSettings.KeyBinding.MOVE_DOWN) + "/" + key(GameSettings.KeyBinding.MOVE_RIGHT), 25, 42, CYAN);
+            float buffY = 760f;
+            if (run.pickupBuffs.shieldActive()) { text(small, "SHIELD", 45, buffY, Color.CYAN); buffY -= 25f; }
+            if (run.pickupBuffs.rapidFireTime() > 0f) {
+                text(small, String.format(java.util.Locale.ROOT, "RAPID FIRE  %.1fs", run.pickupBuffs.rapidFireTime()), 45, buffY, Color.YELLOW); buffY -= 25f;
+            }
+            if (run.pickupBuffs.damageBoostTime() > 0f)
+                text(small, String.format(java.util.Locale.ROOT, "DAMAGE BOOST  %.1fs", run.pickupBuffs.damageBoostTime()), 45, buffY, Color.ORANGE);
             boolean bossAlive = false;
             for (RogueRun.Enemy e : run.enemies) if (e.kind == RogueRun.Kind.BOSS) {
                 bossAlive = true; String phase = run.bossPhase(e) == 4 ? "ENRAGED" : "PHASE " + run.bossPhase(e); centered(small, "BROOD COMMANDER  /  " + (run.isBossPhaseShifting(e) ? "PHASE SHIFT" : phase) + (e.warning > 0 ? "  /  INCOMING" : ""), 845, Color.SALMON);
                 // Always point toward the boss, even while it is outside the camera.
                 float dx = e.x - camera.position.x, dy = e.y - camera.position.y;
                 float scale = Math.max(Math.abs(dx) / 690, Math.abs(dy) / 280);
-                if (scale > 1) text(small, "BOSS", W / 2 + dx / scale - 25, H / 2 + dy / scale, Color.SALMON);
+                if (scale > 1) drawBossIndicator(W / 2 + dx / scale, H / 2 + dy / scale);
             }
-            if (!bossAlive) centered(small, "COMMANDER ARRIVES IN " + Math.max(0, (int)Math.ceil(RogueRun.BOSS_TIME - run.elapsed)) + "s", 750, CYAN);
+            if (!bossAlive && !run.bossSpawned) drawBossCountdown();
             if (run.elapsed < 8) centered(normal, "Collect green crystals. Upgrade. Survive the commander.", 690, Color.WHITE);
         } else if (run.state == RogueRun.State.UPGRADE) {
             RogueUpgradeOverlay.drawText(batch, small, normal, title, run);
@@ -347,32 +478,40 @@ public final class RogueBattleScreen extends ScreenAdapter {
         batch.end(); Gdx.gl.glDisable(GL20.GL_BLEND);
     }
     private String key(GameSettings.KeyBinding b) { return Input.Keys.toString(settings.getKeyBinding(b)); }
-    private Texture sharedHeartPickupTexture() {
-        Texture texture = new Texture(Gdx.files.internal("art/shared/pickups/heart_pickup.png"), true);
-        texture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
-        return texture;
-    }
     private Texture pixelTexture() {
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);
         pixmap.setColor(Color.WHITE); pixmap.fill();
         Texture texture = new Texture(pixmap); pixmap.dispose();
         return texture;
     }
-    /** A visual-only 0.96x–1.04x idle pulse; RogueRun.Pickup remains unchanged. */
-    private void drawHeartPickup(RogueRun.Pickup pickup) {
-        float size = 64f * (.96f + .04f * sin(pickup.age * 4f));
-        batch.draw(heartPickupTexture, pickup.x - size * .5f, pickup.y - size * .5f, size, size);
-    }
     private String clock() { int seconds = (int)run.elapsed; return String.format(java.util.Locale.ROOT, "%02d:%02d", seconds / 60, seconds % 60); }
     private void rect(float x, float y, float w, float h, float r, float g, float b, float a) { shapes.setColor(r, g, b, a); shapes.rect(x, y, w, h); }
     private void panel(float x, float y, float w, float h) {
         rect(x, y, w, h, .04f, .12f, .2f, 1); rect(x, y + h - 3, w, 3, .35f, .88f, 1, 1);
     }
+    private void drawBossCountdown() {
+        int seconds = Math.max(0, (int)Math.ceil(RogueRun.BOSS_TIME - run.elapsed));
+        Color tint = seconds > 60 ? CYAN : seconds > 30 ? Color.valueOf("FFD166") : Color.valueOf("FF4D5A");
+        // One pulse per second; keep the dim phase readable rather than hiding the warning.
+        float alpha = seconds <= 10 && ((int)(run.elapsed * 2f) & 1) != 0 ? .3f : 1f;
+        String message = "COMMANDER ARRIVES IN " + seconds + "s";
+        bossIndicatorFont.setColor(.08f, .015f, .025f, .95f * alpha);
+        bossIndicatorFont.draw(batch, message, 2f, 748f, W, Align.center, false);
+        bossIndicatorFont.setColor(tint.r, tint.g, tint.b, alpha);
+        bossIndicatorFont.draw(batch, message, 0f, 750f, W, Align.center, false);
+        bossIndicatorFont.setColor(Color.WHITE);
+    }
     private void text(BitmapFont f, String s, float x, float y, Color color) { f.setColor(color); f.draw(batch, s, x, y); }
     private void centered(BitmapFont f, String s, float y, Color color) { f.setColor(color); f.draw(batch, s, 0, y, W, Align.center, false); }
+    private void drawBossIndicator(float x, float y) {
+        bossIndicatorFont.setColor(.08f, .015f, .025f, .95f);
+        bossIndicatorFont.draw(batch, "BOSS", x - 88f + 2f, y + 16f - 2f, 176f, Align.center, false);
+        bossIndicatorFont.setColor(Color.SALMON);
+        bossIndicatorFont.draw(batch, "BOSS", x - 88f, y + 16f, 176f, Align.center, false);
+    }
     private static float sin(float x) { return (float)Math.sin(x); }
     @Override public void resize(int w, int h) { world.update(w, h, false); hud.update(w, h, true); }
     @Override public void pause() { run.pause(); accumulator = 0; }
-    @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { bossWarning.dispose(); projectileArt.dispose(); art.dispose(); pauseSettingsContent.disposeContent(); pauseSettingsStage.dispose(); pauseSettingsPixel.dispose(); heartPickupTexture.dispose(); shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); }
+    @Override public void hide() { game.getAudio().stopHatchlings(); game.getAudio().stopBossWarning(); game.getAudio().stopMenuMusic(); if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
+    @Override public void dispose() { game.getAudio().stopHatchlings(); bossWarning.dispose(); projectileArt.dispose(); pickupArt.dispose(); art.dispose(); pauseSettingsContent.disposeContent(); pauseSettingsStage.dispose(); pauseSettingsPixel.dispose(); shapes.dispose(); batch.dispose(); small.dispose(); normal.dispose(); title.dispose(); bossIndicatorFont.dispose(); }
 }

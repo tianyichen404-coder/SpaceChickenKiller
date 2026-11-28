@@ -198,7 +198,9 @@ final class CharacterRoster extends Actor {
                 float muzzleX = i == 0 ? LEFT_MUZZLE_X : RIGHT_MUZZLE_X;
                 projectiles.add(new PreviewProjectile(muzzleX, MUZZLE_Y, art.rocketPreview));
             }
-            if (art.rocketPreview) muzzleFlashRemaining = NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION;
+            if (art.rocketPreview) {
+                muzzleFlashRemaining = NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION;
+            }
         }
         void draw(Batch batch, float alpha, float cardX, float cardY, boolean hover) {
             float scale = visualScale;
@@ -216,7 +218,8 @@ final class CharacterRoster extends Actor {
                 batch.draw(art.muzzleFlashRegion, x + PREVIEW_X * scale, y + PREVIEW_Y * scale,
                     PREVIEW_WIDTH * scale, PREVIEW_HEIGHT * scale);
             if (hover) drawProjectiles(batch, alpha, x, y, scale);
-            centered(batch, hub.pageButtonFont(), character.name(), Color.WHITE, x, y + 42f * scale, w, alpha);
+            String displayName = character == NormalCharacter.DEFAULT ? "PIXEL" : character.name();
+            centered(batch, hub.pageButtonFont(), displayName, Color.WHITE, x, y + 42f * scale, w, alpha);
             if (selected) centered(batch, hub.hudSmallFont(), "SELECTED", new Color(.34f, .94f, 1f, 1f), x, y + 18f * scale, w, alpha);
         }
         private void drawLocked(Batch batch, float alpha, float x, float y, float w, float h, float scale, boolean hover) {

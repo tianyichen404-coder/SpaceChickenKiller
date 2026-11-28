@@ -28,7 +28,6 @@ public class TutorialSpotlightOverlay extends Actor {
         enabled = true;
     }
     public void clearFocus() { enabled = false; }
-    public boolean isEnabled() { return enabled; }
     @Override public void act(float delta) {
         super.act(delta);
         if (!enabled || transition >= 1f) return;

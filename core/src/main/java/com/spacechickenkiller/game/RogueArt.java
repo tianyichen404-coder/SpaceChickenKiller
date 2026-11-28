@@ -13,13 +13,13 @@ final class RogueArt implements Disposable {
     static final String ROOT = "art/v0.3.0/";
     static final float PLAYER_WIDTH = NormalLevelArt.PLAYER_RENDER_WIDTH;
     static final float PLAYER_HEIGHT = NormalLevelArt.PLAYER_RENDER_HEIGHT;
-    static final float CRIMSON_ROCKET_HEIGHT = 62f;
+    static final float CRIMSON_ROCKET_HEIGHT = 31f;
     static final float CRIMSON_ROCKET_WIDTH = CRIMSON_ROCKET_HEIGHT
         * NormalCharacterArt.CRIMSON_ROCKET_SOURCE_WIDTH / NormalCharacterArt.CRIMSON_ROCKET_SOURCE_HEIGHT;
 
     private final Array<Texture> owned = new Array<>();
-    private final TextureRegion[] enemies = new TextureRegion[RogueRun.Kind.values().length];
     private final GameplayBackgroundArt background;
+    private TankArt tankArt;
     private final EnemyExhaustArt[] exhaust = new EnemyExhaustArt[4];
     private final Animation<TextureRegion> idle, left, right, shoot, hit, destroy;
     private final TextureRegion crimsonRocket;
@@ -41,12 +41,11 @@ final class RogueArt implements Disposable {
                 crimsonRocket = crimsonRocket();
                 crimsonMuzzleFlash = pixelFrame(NormalCharacterArt.CRIMSON_MUZZLE_FLASH_PATH);
             } else { crimsonRocket = null; crimsonMuzzleFlash = null; }
-            enemies[RogueRun.Kind.CHASER.ordinal()] = loadLinear("chicken-scout.png");
-            enemies[RogueRun.Kind.SHOOTER.ordinal()] = loadLinear("chicken-gunner.png");
-            enemies[RogueRun.Kind.TANK.ordinal()] = loadLinear("chicken-tank.png");
-            enemies[RogueRun.Kind.BOSS.ordinal()] = loadLinear("chicken-commander.png");
+            exhaust[RogueRun.Kind.CHASER.ordinal()] = EnemyExhaustArt.animated(pixelTexture(ROOT + "enemies/chicken-scout.png"), RogueRun.Kind.CHASER.ordinal());
+            exhaust[RogueRun.Kind.SHOOTER.ordinal()] = EnemyExhaustArt.animated(pixelTexture(ROOT + "enemies/chicken-gunner.png"), RogueRun.Kind.SHOOTER.ordinal());
+            tankArt = new TankArt();
+            exhaust[RogueRun.Kind.BOSS.ordinal()] = EnemyExhaustArt.animated(pixelTexture(ROOT + "enemies/chicken-commander.png"), RogueRun.Kind.BOSS.ordinal());
             background = new GameplayBackgroundArt();
-            for (int i = 0; i < enemies.length; i++) exhaust[i] = new EnemyExhaustArt(enemies[i], i);
         } catch (RuntimeException error) { dispose(); throw error; }
     }
 
@@ -100,11 +99,25 @@ final class RogueArt implements Disposable {
     void enemy(SpriteBatch batch, RogueRun.Enemy enemy, float targetX, float targetY) {
         float angle = (float)Math.atan2(targetY - enemy.y, targetX - enemy.x);
         float size = enemy.radius * (enemy.kind == RogueRun.Kind.BOSS ? 2.8f : 2.6f);
-        exhaust[enemy.kind.ordinal()].draw(batch, enemy.x, enemy.y, size, angle * 180f / (float)Math.PI - 90f, exhaustTime, enemy.id * 1.73f);
+        if (enemy.tankShield != null) tankArt.draw(batch, enemy.x, enemy.y, size, enemy.tankShield, exhaustTime);
+        else exhaust[enemy.kind.ordinal()].draw(batch, enemy.x, enemy.y, size, angle * 180f / (float)Math.PI - 90f, exhaustTime, enemy.id * 1.73f);
+    }
+    void tankDeath(SpriteBatch batch, TankDeath death, float elapsed) { tankArt.draw(batch, death.x, death.y, death.size, "destroy", elapsed - death.started); }
+    void bossHatchling(SpriteBatch batch, BossHatchling hatchling, boolean damageFlash) {
+        float fuse = hatchling.fuseProgress();
+        boolean fuseFlash = fuse > 0f && ((int)(hatchling.age * (10f + fuse * 12f)) & 1) == 0;
+        float damageTint = damageFlash && hatchling.hitFlash > 0 ? .5f : 1f;
+        if (fuseFlash) batch.setColor(1f, 1f, .72f, 1f);
+        else batch.setColor(1f, damageTint, damageTint, 1f);
+        float pulse = 1f + fuse * .10f * ((float)Math.sin(hatchling.age * 28f) * .5f + .5f);
+        exhaust[RogueRun.Kind.CHASER.ordinal()].draw(batch, hatchling.x, hatchling.y,
+            BossHatchling.RENDER_SIZE * pulse, 0f, hatchling.age, hatchling.id * 1.73f);
+        batch.setColor(com.badlogic.gdx.graphics.Color.WHITE);
     }
     private void drawRotated(SpriteBatch batch, TextureRegion region, float x, float y, float width, float height, float radians) {
         batch.draw(region, x - width / 2f, y - height / 2f, width / 2f, height / 2f, width, height, 1f, 1f,
             radians * 180f / (float)Math.PI - 90f);
     }
-    @Override public void dispose() { for (Texture texture : owned) texture.dispose(); owned.clear(); background.dispose(); }
+    @Override public void dispose() {
+        if (tankArt != null) tankArt.dispose(); for (Texture texture : owned) texture.dispose(); owned.clear(); background.dispose(); }
 }

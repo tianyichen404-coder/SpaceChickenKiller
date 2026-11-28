@@ -73,6 +73,7 @@ public class TutorialBattleScreen implements Screen {
     private final TrainingVisualArt trainingArt = new TrainingVisualArt();
     private final TrainingDangerVignette dangerVignette = new TrainingDangerVignette();
     private final GameplayProjectileArt projectileArt = new GameplayProjectileArt();
+    private final PickupArt pickupArt = new PickupArt();
     private final Stage hudStage = new Stage(new FitViewport(WIDTH, HEIGHT));
     private final Stage pauseStage = new Stage(new FitViewport(WIDTH, HEIGHT));
     private final Vector2 playerPosition = new Vector2();
@@ -94,8 +95,6 @@ public class TutorialBattleScreen implements Screen {
     private final Label abilityLabel;
     private final Texture heartFull;
     private final Texture heartEmpty;
-    /** Shared world pickup art; collision remains owned by HeartPickup.RADIUS. */
-    private final Texture heartPickupTexture;
     private final Actor heartsHud;
     private final Actor progressionHud;
     private final TutorialController tutorial;
@@ -131,6 +130,7 @@ public class TutorialBattleScreen implements Screen {
     private boolean returningToMenu;
     private boolean restarting;
     private boolean pendingTutorialInvulnerability;
+    private boolean playerDeathSoundPlayed;
     private boolean trainingShooterDamageUnlocked;
     /** Stops the health-tutorial Shooter permanently once its first valid hit has taught damage. */
     private boolean healthTutorialShooterFiringEnabled;
@@ -139,6 +139,7 @@ public class TutorialBattleScreen implements Screen {
     /** Makes the debug Ability skip spawn its wave in its final visible formation, not off-screen. */
     private boolean debugAbilityWaveReadySpawn;
     private int settingsHandledKey = -1;
+    private int observedXpPickupEvents;
 
     public TutorialBattleScreen(Main game) { this(game, .7f); }
     static NormalCharacter trainingCharacter() { return TrainingVisualArt.TRAINING_CHARACTER; }
@@ -157,8 +158,6 @@ public class TutorialBattleScreen implements Screen {
         upgradeTitleFont = GameFonts.system(56);
         heartFull = new Texture(Gdx.files.internal("ui/hud/heart_full.png"));
         heartEmpty = new Texture(Gdx.files.internal("ui/hud/heart_empty.png"));
-        heartPickupTexture = new Texture(Gdx.files.internal("art/shared/pickups/heart_pickup.png"), true);
-        heartPickupTexture.setFilter(Texture.TextureFilter.MipMapLinearLinear, Texture.TextureFilter.Linear);
         heartsHud = new HeartHud();
         progressionHud = new ProgressionHud();
         coinsLabel = label("RUN COINS\n0", hudFont, 1320f, 820f, 235f, Align.right);
@@ -268,6 +267,7 @@ public class TutorialBattleScreen implements Screen {
             }
         }
         if (!paused && !returningToMenu) update(delta);
+        playPendingXpPickupSounds();
         renderWorld();
         renderDangerVignette();
         updateHud();
@@ -298,6 +298,7 @@ public class TutorialBattleScreen implements Screen {
         pausePageContainer.addActor(restartConfirmPage);
         resetPausePages();
         pauseStage.addActor(pauseRoot);
+        UiClickSound.attach(pauseStage, game.getAudio());
     }
     private void buildPauseHomePage() {
         pauseHomePage.setSize(WIDTH, HEIGHT);
@@ -406,7 +407,6 @@ public class TutorialBattleScreen implements Screen {
         pauseHomePage.setVisible(true);
         pauseHomePage.setTouchable(Touchable.childrenOnly);
     }
-    private void togglePause() { if (paused) resumeBattle(); else pauseBattle(); }
     private void pauseBattle() {
         paused = true;
         waitingForGameplayKeyRelease = true;
@@ -484,8 +484,16 @@ public class TutorialBattleScreen implements Screen {
     }
     private void update(float delta) {
         visualElapsed += delta;
-        if (tutorial.getState() == TutorialController.State.FAILED) destroyAnimationTime += delta;
-        else destroyAnimationTime = 0f;
+        if (tutorial.getState() == TutorialController.State.FAILED) {
+            if (!playerDeathSoundPlayed) {
+                playerDeathSoundPlayed = true;
+                game.getAudio().playPlayerShipExplosion();
+            }
+            destroyAnimationTime += delta;
+        } else {
+            playerDeathSoundPlayed = false;
+            destroyAnimationTime = 0f;
+        }
         tutorial.update(delta);
         if (tutorial.isTrainingComplete()) {
             beginTrainingCompletion();
@@ -531,6 +539,12 @@ public class TutorialBattleScreen implements Screen {
         updateEnemyProjectiles(delta);
         updateCamera(delta);
     }
+    private void playPendingXpPickupSounds() {
+        int current = rogueProgression.run().xpPickupEvents;
+        int pending = current - observedXpPickupEvents;
+        if (pending > 0) game.getAudio().playXpPickups(pending);
+        observedXpPickupEvents = current;
+    }
     /** One-shot success handoff: clear transient combat, then decide whether permanent progression can be written. */
     private void beginTrainingCompletion() {
         if (completionStarted) return;
@@ -542,7 +556,6 @@ public class TutorialBattleScreen implements Screen {
         staticWeaponsTrainingTarget = null;
         heartPickup = null;
         radialBarrage.reset();
-        progress.discardPendingRunRewards();
         boolean rewardGranted = !DEBUG_TUTORIAL_SKIP && progress.claimTrainingCompletionReward(100);
         trainingCompleteOverlay.show(DEBUG_TUTORIAL_SKIP, rewardGranted);
     }
@@ -586,6 +599,7 @@ public class TutorialBattleScreen implements Screen {
         if (!tutorial.canUseAbility() || abilityCooldown > 0f) return false;
         abilityCooldown = rogueProgression.abilityInterval();
         radialBarrage.cast(playerPosition.x, playerPosition.y);
+        game.getAudio().playNovaBurst();
         tutorial.reportAbilityActivated();
         return true;
     }
@@ -705,6 +719,7 @@ public class TutorialBattleScreen implements Screen {
             spawnBulletPair(facingRadians + spread);
         }
         normalWeaponVisualTimer = DEFAULT_WEAPON_VISUAL_DURATION;
+        game.getAudio().playPixelShoot();
     }
     private void spawnBulletPair(float heading) {
         float[] leftMuzzle = PlayerWeaponHardpoints.rotated(playerPosition.x, playerPosition.y, heading,
@@ -756,14 +771,17 @@ public class TutorialBattleScreen implements Screen {
                     if (enemy.type == TutorialEnemy.Type.CHASER) {
                         if (tutorial.isChaserTrainingActive())
                             rogueProgression.dropProgressionChaserRewards(enemy.position.x, enemy.position.y);
+                        game.getAudio().playChickenScoutDeath();
                         enemies.removeIndex(enemyIndex);
                         if (tutorial.isUpgradeTestActive()) tutorial.reportUpgradeTestEnemyDestroyed();
                         else tutorial.reportChaserDestroyed();
                     } else if (enemy.type == TutorialEnemy.Type.SHOOTER) {
                         heartPickupDropPosition.set(enemy.position);
+                        game.getAudio().playChickenGunnerDeath();
                         enemies.removeIndex(enemyIndex);
                         tutorial.reportShooterDestroyed();
                     } else {
+                        game.getAudio().playChickenScoutDeath();
                         enemies.removeIndex(enemyIndex);
                         tutorial.reportAbilityEnemyDestroyed();
                     }
@@ -786,7 +804,10 @@ public class TutorialBattleScreen implements Screen {
     /** Applies radial damage fronts only to the dedicated Ability Training enemy role. */
     private void updateRadialBarrage(float delta) {
         for (TutorialEnemy enemy : radialBarrage.update(delta, enemies)) {
-            if (enemies.removeValue(enemy, true)) tutorial.reportAbilityEnemyDestroyed();
+            if (enemies.removeValue(enemy, true)) {
+                game.getAudio().playChickenScoutDeath();
+                tutorial.reportAbilityEnemyDestroyed();
+            }
         }
     }
     /** @return true when collection changes the tutorial into its frozen narration phase. */
@@ -943,9 +964,10 @@ public class TutorialBattleScreen implements Screen {
         shapes.begin(ShapeRenderer.ShapeType.Filled);
         RoguelikeWorld.drawForeground(shapes);
         shapes.end();
-        RoguePickupArt.drawPass(shapes, rogueProgression.pickups());
+        pickupArt.drawProceduralPass(shapes, rogueProgression.pickups());
         shipBatch.setProjectionMatrix(worldCamera.combined);
         shipBatch.begin();
+        pickupArt.drawSpritePass(shipBatch, rogueProgression.pickups());
         drawTrainingTarget();
         drawEnemies();
         drawHeartPickup();
@@ -1008,10 +1030,7 @@ public class TutorialBattleScreen implements Screen {
         if (heartPickup == null) return;
         float x = heartPickup.position.x;
         float y = heartPickup.getDisplayY();
-        float size = 86f * heartPickup.getPulse();
-        shipBatch.setColor(1f, 1f, 1f, .96f);
-        shipBatch.draw(heartPickupTexture, x - size * .5f, y - size * .5f, size, size);
-        shipBatch.setColor(Color.WHITE);
+        pickupArt.drawHeart(shipBatch, x, y, visualElapsed);
     }
     private void drawEnemyProjectiles() {
         for (EnemyProjectile projectile : enemyProjectiles)
@@ -1097,7 +1116,7 @@ public class TutorialBattleScreen implements Screen {
     @Override public void resize(int width, int height) { worldViewport.update(width, height, false); hudStage.getViewport().update(width, height, true); pauseStage.getViewport().update(width, height, true); }
     @Override public void pause() { } @Override public void resume() { }
     @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { hudStage.dispose(); pauseStage.dispose(); dangerVignette.dispose(); projectileArt.dispose(); shapes.dispose(); shipBatch.dispose(); trainingArt.dispose(); pixel.dispose(); heartFull.dispose(); heartEmpty.dispose(); heartPickupTexture.dispose(); hudFont.dispose(); hudSmallFont.dispose(); upgradeSmallFont.dispose(); upgradeNormalFont.dispose(); upgradeTitleFont.dispose(); }
+    @Override public void dispose() { hudStage.dispose(); pauseStage.dispose(); dangerVignette.dispose(); projectileArt.dispose(); pickupArt.dispose(); shapes.dispose(); shipBatch.dispose(); trainingArt.dispose(); pixel.dispose(); heartFull.dispose(); heartEmpty.dispose(); hudFont.dispose(); hudSmallFont.dispose(); upgradeSmallFont.dispose(); upgradeNormalFont.dispose(); upgradeTitleFont.dispose(); }
     private class HeartHud extends Actor {
         private static final float HEART_SIZE = 36f;
         private static final float HEART_GAP = 10f;

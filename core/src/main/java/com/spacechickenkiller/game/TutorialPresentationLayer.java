@@ -131,8 +131,6 @@ public class TutorialPresentationLayer extends Group {
         if (y < edgeMargin) y = Math.min(getHeight() - calloutHeight - edgeMargin, targetY + verticalOffset);
         showCallout("CLICK HERE", x, y, calloutWidth);
     }
-    public boolean isBlockingGameplay() { return lastPhase != null && lastPhase != TutorialController.Phase.ACTIVE_MOVEMENT && lastPhase != TutorialController.Phase.ACTIVE_AIMING && lastPhase != TutorialController.Phase.ACTIVE_TARGET && lastPhase != TutorialController.Phase.ACTIVE_REWARD_PICKUPS && lastPhase != TutorialController.Phase.ACTIVE_CHASERS && lastPhase != TutorialController.Phase.ACTIVE_UPGRADE_SELECTION && lastPhase != TutorialController.Phase.ACTIVE_UPGRADE_TEST && lastPhase != TutorialController.Phase.ACTIVE_SHOOTER && lastPhase != TutorialController.Phase.ACTIVE_HEART_PICKUP && lastPhase != TutorialController.Phase.ABILITY_WARNING && lastPhase != TutorialController.Phase.ABILITY_WAVE_APPROACH && lastPhase != TutorialController.Phase.ACTIVE_ABILITY && lastPhase != TutorialController.Phase.ABILITY_RESOLVING && lastPhase != TutorialController.Phase.COMPLETE; }
-    public boolean canContinue() { return awaitingContinue; }
     /**
      * First-stage narration interaction: reveal text only. Continue remains unavailable until
      * the ordinary post-text timing produces its prompt, so a single click cannot advance a phase.

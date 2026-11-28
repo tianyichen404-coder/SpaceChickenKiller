@@ -55,9 +55,6 @@ public final class NormalLevelDefinition {
                 assault(1.4f, 1320, 0, SCOUT, 1290, 620, 150, 5.5f, 75, 105, 1.15f, NormalEnemy.AssaultMotion.SWEEP)));
     }
 
-    private static NormalWave.Spawn s(float t, float x, float offset, NormalEnemy.Kind kind, NormalEnemy.Path path) {
-        return new NormalWave.Spawn(t, x, offset, kind, path);
-    }
     private static NormalWave.Spawn assault(float t, float x, float offset, NormalEnemy.Kind kind, float combatY) {
         return new NormalWave.Spawn(t, x, offset, kind, ASSAULT, combatY);
     }

@@ -81,10 +81,6 @@ public class RadialBarrageAbility {
         }
     }
 
-    public boolean isActive() {
-        return castActive;
-    }
-
     private void emitRing() {
         rings.add(new Ring(ringsEmitted * 3f));
         ringsEmitted++;

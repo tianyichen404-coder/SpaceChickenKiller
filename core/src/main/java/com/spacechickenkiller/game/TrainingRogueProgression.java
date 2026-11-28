@@ -53,8 +53,8 @@ final class TrainingRogueProgression {
     void dropFirstEnemyRewards(float x, float y) { dropRewards(x, y, FIRST_XP_REWARD, RUN_COIN_REWARD); }
     void dropProgressionChaserRewards(float x, float y) { dropRewards(x, y, CHASER_XP_REWARD, RUN_COIN_REWARD); }
     private void dropRewards(float x, float y, int xp, int coins) {
-        run.pickups.add(new RogueRun.Pickup(x - 34f, y, RogueRun.PickupType.XP, xp));
-        run.pickups.add(new RogueRun.Pickup(x + 34f, y, RogueRun.PickupType.RUN_COIN, coins));
+        run.pickups.add(new RogueRun.Pickup(x - 34f, y, PickupType.XP, xp));
+        run.pickups.add(new RogueRun.Pickup(x + 34f, y, PickupType.RUN_COIN, coins));
     }
 
     UpdateResult updatePickups(float delta, float playerX, float playerY) {

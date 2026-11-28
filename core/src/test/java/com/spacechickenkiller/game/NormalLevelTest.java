@@ -17,6 +17,12 @@ public final class NormalLevelTest {
         for (int i = 0; i < frames; i++) c.update(1f / 60, mx, my, ability);
     }
     private static void characterArtContract() {
+        require(GameAudio.NORMAL_LEVEL_MUSIC_PATH.equals("audio/music/normal_level/normal_level_loop.wav")
+                && GameAudio.NORMAL_BOSS_MUSIC_PATH.equals("audio/music/normal_boss/normal_boss_loop.wav")
+                && GameAudio.ROGUELIKE_PRE_BOSS_MUSIC_PATH.equals("audio/music/roguelike_pre_boss/roguelike_pre_boss_loop.wav")
+                && GameAudio.ROGUELIKE_BOSS_MUSIC_PATH.equals("audio/music/roguelike_boss/roguelike_boss_loop.wav")
+                && GameAudio.BOSS_WARNING_PATH.equals("audio/sfx/boss_warning.wav"),
+            "The gameplay BGM and Boss-warning replacement slots retain stable asset paths");
         require(BossWarningOverlay.DURATION == 3f, "Shared Boss warning holds for the authored three seconds");
         require(BossPhaseHudColors.forPhase(1).equals(BossPhaseHudColors.PHASE_1)
                 && BossPhaseHudColors.forPhase(2).equals(BossPhaseHudColors.PHASE_2)
@@ -141,6 +147,8 @@ public final class NormalLevelTest {
         fire.update(1f / 120, 0, 0, false);
         require(fire.isNormalWeaponFiring(), "Actual automatic double-shot enables only the visual firing state");
         require(normalShots(fire) == 2, "Standing still fires the existing two-projectile normal volley");
+        require(fire.pixelShootEvents == 1 && fire.missileLaunchEvents == 0,
+            "One real DEFAULT twin-wing volley emits one Pixel shooting event and no missile event");
         near(fire.projectiles.get(0).x, fire.x + NormalLevelController.PLAYER_LEFT_WING_MUZZLE_X_OFFSET, 0, "Left wing muzzle aligns to player");
         near(fire.projectiles.get(1).x, fire.x + NormalLevelController.PLAYER_RIGHT_WING_MUZZLE_X_OFFSET, 0, "Right wing muzzle aligns to player");
         near(fire.projectiles.get(0).y, fire.y + NormalLevelController.PLAYER_WING_MUZZLE_Y_OFFSET + 920f / 120f, .001f,
@@ -159,6 +167,18 @@ public final class NormalLevelTest {
         require(!fire.projectiles.isEmpty(), "Automatic fire requires no shoot input");
         for (NormalProjectile p : fire.projectiles) { near(p.vx, 0, 0, "No sideways normal shot"); require(p.vy > 0 && !p.hostile, "Upward fire while moving left"); }
         float elapsed = fire.elapsed; fire.update(Float.NaN, 0, 0, false); near(fire.elapsed, elapsed, 0, "Reject invalid delta");
+        NormalEnemy defeatedScout = combatTarget(fire, 900, 700, NormalEnemy.Kind.SCOUT);
+        defeatedScout.hp = 0; int scoutEvents = fire.scoutDeathEvents; fire.update(1f / 120f, 0, 0, false);
+        require(fire.scoutDeathEvents == scoutEvents + 1 && !fire.enemies.contains(defeatedScout),
+            "One real Normal Scout removal emits exactly one Scout-death audio event");
+        NormalEnemy defeatedGunner = combatTarget(fire, 960, 700, NormalEnemy.Kind.GUNNER);
+        defeatedGunner.hp = 0; int gunnerEvents = fire.gunnerDeathEvents; fire.update(1f / 120f, 0, 0, false);
+        require(fire.gunnerDeathEvents == gunnerEvents + 1 && !fire.enemies.contains(defeatedGunner),
+            "One real Normal Gunner removal emits exactly one Gunner-death audio event");
+        NormalEnemy defeatedTank = combatTarget(fire, 1020, 700, NormalEnemy.Kind.TANK);
+        defeatedTank.hp = 0; int tankEvents = fire.tankDeathEvents; fire.update(1f / 120f, 0, 0, false);
+        require(fire.tankDeathEvents == tankEvents + 1 && !fire.enemies.contains(defeatedTank),
+            "One real Normal Tank removal emits exactly one Tank-death audio event");
     }
     private static void normalManualFire() {
         NormalLevelController manual = fresh();
@@ -205,6 +225,8 @@ public final class NormalLevelTest {
         require(noTarget.isCrimsonMuzzleFlashActive() && noTarget.isCrimsonRocketVolleyLaunching()
                 && noTarget.isNormalWeaponFiring(),
             "Rocket launch exclusively activates the short muzzle-flash presentation signal");
+        require(noTarget.missileLaunchEvents == 1,
+            "One real CRIMSON twin-volley emits exactly one shared missile-launch audio event");
         NormalLevelController flashExpiry = fresh(NormalCharacter.CRIMSON);
         combatTarget(flashExpiry, 800, 620, NormalEnemy.Kind.TANK);
         flashExpiry.update(1f / 120, 0, 0, false);
@@ -313,6 +335,8 @@ public final class NormalLevelTest {
         require(rockets.size() == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT
                 && storm.missileStormRocketsLaunched == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT,
             "Missile Storm schedules and launches exactly eight distinct ability rockets");
+        require(storm.missileLaunchEvents == NormalLevelController.CRIMSON_MISSILE_STORM_ROCKET_COUNT + 1,
+            "Missile Storm emits one audio event per ability rocket plus the independent normal twin-volley event");
         require(storm.abilityCooldown > 16f && storm.abilityCooldown <= NormalLevelController.ABILITY_INTERVAL,
             "A valid Missile Storm activation consumes the existing 18-second cooldown once");
         for (int i = 0; i < rockets.size(); i++) {
@@ -325,14 +349,13 @@ public final class NormalLevelTest {
             require(rocket.type == NormalProjectile.Type.CRIMSON_ABILITY_ROCKET && rocket.ability,
                 "Ability rockets remain explicit CRIMSON ability projectiles instead of normal volley rockets");
         }
-        Set<NormalEnemy> assignedTargets = new HashSet<>();
-        for (NormalProjectile rocket : rockets) assignedTargets.add(rocket.target);
-        require(assignedTargets.contains(left) && assignedTargets.contains(middle) && assignedTargets.contains(right),
-            "Missile Storm distributes its first launches across the available living targets");
+        for (NormalProjectile rocket : rockets)
+            require(rocket.target == middle, "Every Missile Storm launch prioritizes the nearest living target");
         NormalEnemy replacement = combatTarget(storm, 1320, 700, NormalEnemy.Kind.TANK);
-        rockets.get(0).target.hp = 0;
+        middle.hp = 0;
         storm.update(1f / 60, 0, 0, false);
-        require(rockets.get(0).target == replacement || rockets.get(0).target == left || rockets.get(0).target == middle || rockets.get(0).target == right,
+        require(rockets.get(0).target != null && rockets.get(0).target != middle
+                && (rockets.get(0).target == replacement || rockets.get(0).target == left || rockets.get(0).target == right),
             "Missile Storm rockets retain the shared CRIMSON retargeting behavior after a target dies");
         require(storm.projectiles.stream().filter(p -> p.type == NormalProjectile.Type.CRIMSON_ROCKET).count()
                 == NormalLevelController.CRIMSON_ROCKETS_PER_VOLLEY,
@@ -378,9 +401,10 @@ public final class NormalLevelTest {
         NormalEnemy tank = combatTarget(crimsonHit, 800, 620, NormalEnemy.Kind.TANK);
         crimsonHit.projectiles.add(NormalProjectile.crimsonRocket(tank.x, tank.y, tank));
         crimsonHit.update(1f / 60, 0, 0, false);
-        require(tank.hp == tank.maxHp - NormalLevelController.CRIMSON_ROCKET_DAMAGE
+        require(tank.hp == tank.maxHp
+                && tank.tankShield.hp == tank.tankShield.maxHp - NormalLevelController.CRIMSON_ROCKET_DAMAGE
                 && crimsonHit.damageNumbers.get(0).damage == NormalLevelController.CRIMSON_ROCKET_DAMAGE,
-            "A CRIMSON rocket applies and displays its new actual 32 damage");
+            "A CRIMSON rocket applies 32 damage to Tank shield and displays it without damaging the hull");
     }
     private static float angleDelta(float current, float previous) {
         float delta = current - previous;
@@ -544,22 +568,30 @@ public final class NormalLevelTest {
         hitBoss(c, boss, boss.maxHp);
         near(boss.hp, boss.maxHp * .75f, 0, "First Normal Boss threshold stops at 75 percent health");
         require(boss.bossPhase == 2 && boss.bossGateActive, "75 percent health starts phase two instead of an age-based pattern swap");
-        int phaseTwoShots = hostileShots(c); advance(c, 1.05f, 0, 0, false);
-        require(boss.bossAttack == NormalEnemy.BossAttack.WING_SALVO && hostileShots(c) > phaseTwoShots,
-            "Phase-two threshold launches the Roguelike wing-salvo signature attack");
+        advance(c, 1.05f, 0, 0, false);
+        require(c.bossTargetLockAttack.active && c.bossTargetLockAttack.tracking,
+            "Phase-two threshold starts the exclusive target-lock attack before old patterns");
+        advance(c, 2.86f, 0, 0, false);
+        require(boss.bossAttack == NormalEnemy.BossAttack.WING_SALVO,
+            "Phase-two target-lock barrage restores the original wing-salvo signature attack");
         advance(c, .35f, 0, 0, false);
         require(!boss.bossGateActive, "Completed wing-salvo releases the phase-two health gate");
         hitBoss(c, boss, boss.maxHp);
         near(boss.hp, boss.maxHp * .50f, 0, "Second Normal Boss threshold stops at 50 percent health");
         require(boss.bossPhase == 3 && boss.bossGateActive, "50 percent health starts phase three");
-        int phaseThreeShots = hostileShots(c); advance(c, 1.05f, 0, 0, false);
-        require(boss.bossAttack == NormalEnemy.BossAttack.SPIRAL && hostileShots(c) > phaseThreeShots,
-            "Phase-three threshold launches the Roguelike spiral signature attack");
+        advance(c, 1.05f, 0, 0, false);
+        require(c.bossTargetLockAttack.active && c.bossTargetLockAttack.tracking,
+            "Phase-three threshold repeats the exclusive target-lock attack");
+        advance(c, 2.86f, 0, 0, false);
+        require(boss.bossAttack == NormalEnemy.BossAttack.SPIRAL,
+            "Phase-three target-lock barrage restores the original spiral signature attack");
         advance(c, 1.3f, 0, 0, false);
         hitBoss(c, boss, boss.maxHp);
         near(boss.hp, boss.maxHp * .25f, 0, "Third Normal Boss threshold stops at 25 percent health");
         require(boss.bossPhase == 4 && boss.bossGateActive, "25 percent health starts the final combo phase");
-        advance(c, 2.4f, 0, 0, false);
+        require(c.bossTargetLockAttack.active || boss.bossTransitionTimer > 0f,
+            "Final threshold schedules the same exclusive target-lock attack");
+        advance(c, 5.2f, 0, 0, false);
         require(!boss.bossGateActive, "Final-phase signature attack releases its temporary health gate");
         // Defeat using real projectile collision, not a forced state transition.
         hitBoss(c, boss, boss.hp + 1);
@@ -583,10 +615,10 @@ public final class NormalLevelTest {
     }
     private static void healthAndDefeat() {
         NormalLevelController c = fresh(); c.hp = 3;
-        c.hearts.add(new NormalLevelController.Heart(c.x, c.y)); c.update(1f / 60, 0, 0, false);
-        require(c.hp == 4 && c.hearts.isEmpty(), "Heart restores one health");
-        c.hp = 5; c.hearts.add(new NormalLevelController.Heart(c.x, c.y)); c.update(1f / 60, 0, 0, false);
-        require(c.hp == 5 && c.hearts.isEmpty(), "Full health still consumes heart per v0.3.1");
+        c.debugSpawnPickup(PickupType.HEART, c.x, c.y); c.update(1f / 60, 0, 0, false);
+        require(c.hp == 4 && c.pickups.isEmpty(), "Heart restores one health");
+        c.hp = 5; c.debugSpawnPickup(PickupType.HEART, c.x, c.y); c.update(1f / 60, 0, 0, false);
+        require(c.hp == 5 && c.pickups.isEmpty(), "Full-health Heart is consumed without overhealing");
         c.hp = 1; c.projectiles.add(new NormalProjectile(c.x, c.y, 0, 0, 1, true, false)); c.update(1f / 60, 0, 0, false);
         require(c.state == NormalLevelController.State.LOST && c.lossReason == NormalLevelController.LossReason.PLAYER_DESTROYED,
             "Lethal projectile enters player-destroyed defeat");
@@ -598,9 +630,6 @@ public final class NormalLevelTest {
     }
     private static int rocketShots(NormalLevelController c) {
         int count = 0; for (NormalProjectile p : c.projectiles) if (p.crimsonRocket()) count++; return count;
-    }
-    private static int hostileShots(NormalLevelController c) {
-        int count = 0; for (NormalProjectile p : c.projectiles) if (p.hostile) count++; return count;
     }
     private static void hitBoss(NormalLevelController c, NormalEnemy boss, float damage) {
         c.projectiles.add(new NormalProjectile(boss.x, boss.y, 0, 0, damage, false, false));

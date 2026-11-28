@@ -40,6 +40,30 @@ tasks.register('trainingPresentationTest', JavaExec) {
 }
 check.dependsOn trainingPresentationTest
 
+tasks.register('pickupTest', JavaExec) {
+  dependsOn testClasses
+  classpath = sourceSets.test.runtimeClasspath
+  mainClass = 'com.spacechickenkiller.game.PickupSystemTest'
+  enableAssertions = true
+}
+check.dependsOn pickupTest
+
+tasks.register('bossEggHatchTest', JavaExec) {
+  dependsOn testClasses
+  classpath = sourceSets.test.runtimeClasspath
+  mainClass = 'com.spacechickenkiller.game.BossEggHatchTest'
+  enableAssertions = true
+}
+check.dependsOn bossEggHatchTest
+
+tasks.register('tankShieldTest', JavaExec) {
+  dependsOn testClasses
+  classpath = sourceSets.test.runtimeClasspath
+  mainClass = 'com.spacechickenkiller.game.TankShieldTest'
+  enableAssertions = true
+}
+check.dependsOn tankShieldTest
+
 // RogueRunTest is an assertion-based JavaExec check, not a JUnit/TestNG suite.
 // Keep Gradle's empty discovery task from failing an otherwise valid build.
 tasks.named('test') {

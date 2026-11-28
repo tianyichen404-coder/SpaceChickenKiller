@@ -21,12 +21,12 @@ final class NormalLevelArt implements Disposable {
     private static final float CRIMSON_ROCKET_RENDER_HEIGHT = 44f;
     private static final float CRIMSON_ROCKET_RENDER_WIDTH = CRIMSON_ROCKET_RENDER_HEIGHT
         * NormalCharacterArt.CRIMSON_ROCKET_SOURCE_WIDTH / NormalCharacterArt.CRIMSON_ROCKET_SOURCE_HEIGHT;
-    private TextureRegion background, mirroredBackground, defenseLine, heart, fullHeart, emptyHeart;
+    private TextureRegion background, mirroredBackground, defenseLine, fullHeart, emptyHeart;
     private final NormalDefenseLineVisual defenseLineVisual;
     private TextureRegion crimsonRocket, crimsonMuzzleFlash;
     private Animation<TextureRegion> idleAnimation, leftAnimation, rightAnimation, shootAnimation, hitAnimation, destroyAnimation;
+    private TankArt tankArt;
     private final EnemyExhaustArt[] exhaust = new EnemyExhaustArt[4];
-    private final TextureRegion[] enemies = new TextureRegion[NormalEnemy.Kind.values().length];
 
     NormalLevelArt(NormalLevelDefinition definition, NormalCharacter character) {
         try {
@@ -47,15 +47,13 @@ final class NormalLevelArt implements Disposable {
                     NormalCharacterArt.CRIMSON_ROCKET_SOURCE_HEIGHT);
                 crimsonMuzzleFlash = pixelFrame(NormalCharacterArt.CRIMSON_MUZZLE_FLASH_PATH);
             }
-            enemies[0] = load("art/v0.3.0/chicken-scout.png");
-            enemies[1] = load("art/v0.3.0/chicken-gunner.png");
-            enemies[2] = load("art/v0.3.0/chicken-tank.png");
-            enemies[3] = load("art/v0.3.0/chicken-commander.png");
-            for (int i = 0; i < enemies.length; i++) exhaust[i] = new EnemyExhaustArt(enemies[i], i);
+            exhaust[0] = EnemyExhaustArt.animated(pixelTexture("art/v0.3.0/enemies/chicken-scout.png"), 0);
+            exhaust[1] = EnemyExhaustArt.animated(pixelTexture("art/v0.3.0/enemies/chicken-gunner.png"), 1);
+            tankArt = new TankArt();
+            exhaust[3] = EnemyExhaustArt.animated(pixelTexture("art/v0.3.0/enemies/chicken-commander.png"), 3);
             background = load(definition.background);
             mirroredBackground = new TextureRegion(background); mirroredBackground.flip(false, true);
             defenseLine = new TextureRegion(pixelTexture(defenseLineVisual.assetPath));
-            heart = load("art/shared/pickups/heart_pickup.png");
             fullHeart = load("ui/hud/heart_full.png"); emptyHeart = load("ui/hud/heart_empty.png");
         } catch (RuntimeException error) { dispose(); throw error; }
     }
@@ -133,12 +131,22 @@ final class NormalLevelArt implements Disposable {
     float destroyDuration() { return destroyAnimation.getAnimationDuration(); }
     void enemy(SpriteBatch batch, NormalEnemy enemy, boolean damageFlash) {
         batch.setColor(1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, 1);
-        exhaust[enemy.kind.ordinal()].draw(batch, enemy.x, enemy.y, enemy.size, 180f, enemy.age, enemy.entryX * .037f);
+        if (enemy.tankShield != null) { batch.setColor(Color.WHITE); tankArt.draw(batch, enemy.x, enemy.y, enemy.size, enemy.tankShield, enemy.age); }
+        else exhaust[enemy.kind.ordinal()].draw(batch, enemy.x, enemy.y, enemy.size, 180f, enemy.age, enemy.entryX * .037f);
         batch.setColor(Color.WHITE);
     }
-    void heart(SpriteBatch batch, NormalLevelController.Heart pickup) {
-        float size = 64 + (float)Math.sin(pickup.age * 4) * 3;
-        batch.draw(heart, pickup.x - size / 2, pickup.y - size / 2, size, size);
+    void tankDeath(SpriteBatch batch, TankDeath death, float elapsed) { tankArt.draw(batch, death.x, death.y, death.size, "destroy", elapsed - death.started); }
+    void bossHatchling(SpriteBatch batch, BossHatchling hatchling, boolean damageFlash) {
+        float fuse = hatchling.fuseProgress();
+        boolean fuseFlash = fuse > 0f && ((int)(hatchling.age * (10f + fuse * 12f)) & 1) == 0;
+        float damageTint = damageFlash && hatchling.hitFlash > 0 ? .5f : 1f;
+        if (fuseFlash) batch.setColor(1f, 1f, .72f, 1f);
+        else batch.setColor(1f, damageTint, damageTint, 1f);
+        float pulse = 1f + fuse * .10f * ((float)Math.sin(hatchling.age * 28f) * .5f + .5f);
+        // The existing animated Scout sheet is reused at a smaller scale; source pixels remain untouched.
+        exhaust[NormalEnemy.Kind.SCOUT.ordinal()].draw(batch, hatchling.x, hatchling.y,
+            BossHatchling.RENDER_SIZE * pulse, 0f, hatchling.age, hatchling.x * .037f);
+        batch.setColor(Color.WHITE);
     }
     void crimsonRocket(SpriteBatch batch, NormalProjectile rocket) {
         if (crimsonRocket == null || !rocket.crimsonRocket()) return;
@@ -152,5 +160,6 @@ final class NormalLevelArt implements Disposable {
         for (int i = 0; i < maxHp; i++) batch.draw(i < hp ? fullHeart : emptyHeart,
             HUD_HEART_X + i * HUD_HEART_SPACING, HUD_HEART_Y, HUD_HEART_SIZE, HUD_HEART_SIZE);
     }
-    @Override public void dispose() { for (Texture texture : textures) texture.dispose(); textures.clear(); }
+    @Override public void dispose() {
+        if (tankArt != null) tankArt.dispose(); for (Texture texture : textures) texture.dispose(); textures.clear(); }
 }

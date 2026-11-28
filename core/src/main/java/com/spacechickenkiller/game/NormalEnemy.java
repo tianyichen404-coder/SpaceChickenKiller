@@ -1,9 +1,9 @@
 package com.spacechickenkiller.game;
 
 /** Normal-only movement paths: fixed entry lanes, fly-bys and finite stop-and-shoot passes. */
-public final class NormalEnemy {
+public final class NormalEnemy implements NormalRocketTarget {
     public enum Kind { SCOUT, GUNNER, TANK, BOSS }
-    public enum Path { STRAIGHT, DIAGONAL_LEFT, DIAGONAL_RIGHT, SWEEP, HOLD, ASSAULT }
+    public enum Path { HOLD, ASSAULT }
     public enum AssaultState { ENTRY, COMBAT, ADVANCE }
     public enum AssaultMotion { STRAFE, SWEEP }
     /** Normal Boss uses the same named phase patterns as the Roguelike commander. */
@@ -12,6 +12,7 @@ public final class NormalEnemy {
     public static final float ASSAULT_HOLD_TIME = 6f;
     public static final float ASSAULT_ADVANCE_SPEED = 80f;
     public final Kind kind;
+    final TankShield tankShield;
     public final Path path;
     public final float radius, size, maxHp, entryX, entryY, combatX, combatY;
     public final float assaultEntrySpeed, assaultHoldDuration, assaultAdvanceSpeed, horizontalAmplitude, horizontalFrequency;
@@ -29,6 +30,7 @@ public final class NormalEnemy {
         radius = kind == Kind.BOSS ? 76 : kind == Kind.TANK ? 46 : kind == Kind.GUNNER ? 34 : 26;
         size = kind == Kind.BOSS ? 224 : kind == Kind.TANK ? 140 : kind == Kind.GUNNER ? 106 : 84;
         maxHp = kind == Kind.BOSS ? bossHealth : kind == Kind.TANK ? 230 : kind == Kind.GUNNER ? 80 : 24;
+        tankShield = kind == Kind.TANK ? new TankShield(maxHp) : null;
         hp = maxHp; entryX = x = spawn.x;
         // Even the entire sprite begins above the viewport. No spawn can appear behind the player.
         entryY = y = NormalLevelController.HEIGHT + size / 2 + 20 + spawn.topOffset;
@@ -39,6 +41,7 @@ public final class NormalEnemy {
     }
 
     void update(float dt) {
+        if (tankShield != null && hp > 0f) tankShield.update(dt);
         age += dt; fireCooldown -= dt; hitFlash = Math.max(0, hitFlash - dt);
         if (kind == Kind.BOSS) {
             float enterTime = (entryY - 705) / 125;
@@ -80,11 +83,6 @@ public final class NormalEnemy {
                 x = entryX + (float)Math.sin(t * .9f) * (kind == Kind.TANK ? 100 : 135);
                 y = stopY - Math.max(0, t - holdTime) * 190;
             }
-        } else {
-            y = entryY - age * (path == Path.SWEEP ? 180 : 210);
-            if (path == Path.DIAGONAL_LEFT) x = entryX - age * 92;
-            if (path == Path.DIAGONAL_RIGHT) x = entryX + age * 92;
-            if (path == Path.SWEEP) x = entryX + (float)Math.sin(age * 1.6f) * 145;
         }
     }
 
@@ -94,4 +92,8 @@ public final class NormalEnemy {
     int displayedHealth() { return Math.max(0, Math.min(Math.round(maxHp), Math.round(hp))); }
     boolean breachedDefenseLine() { return kind != Kind.BOSS && y - radius <= NormalLevelController.BOTTOM_DEFENSE_LINE_Y; }
     boolean escaped() { return kind != Kind.BOSS && (y + size / 2 < 0 || x + size / 2 < 0 || x - size / 2 > NormalLevelController.WIDTH); }
+    @Override public float rocketTargetX() { return x; }
+    @Override public float rocketTargetY() { return y; }
+    @Override public float rocketTargetRadius() { return radius; }
+    @Override public boolean rocketTargetAlive() { return hp > 0f; }
 }
