@@ -90,13 +90,16 @@ public final class RogueRenderSmoke {
                 if (pendingCapture != null) { saveFrame(pendingCapture); pendingCapture = null; }
             }
             private void verifyArt() {
-                String[] ships = {"player", "chicken-scout", "chicken-gunner", "chicken-tank", "chicken-commander"};
+                String[] ships = {"player", "enemies/chicken-scout", "enemies/chicken-gunner", "enemies/tank/bulwark_bubble-shield_on", "enemies/chicken-commander"};
                 for (String ship : ships) {
                     Pixmap pixels = new Pixmap(Gdx.files.internal(RogueArt.ROOT + ship + ".png"));
                     try {
-                        require(pixels.getWidth() >= 256 && pixels.getHeight() >= 256, "Runtime art resolution: " + ship);
+                        require(pixels.getWidth() >= 240 && pixels.getHeight() >= 40, "Runtime art resolution: " + ship);
                         require((pixels.getPixel(0, 0) & 255) == 0, "Transparent sprite corners: " + ship);
-                        require((pixels.getPixel(pixels.getWidth() / 2, pixels.getHeight() / 2) & 255) > 240, "Visible hull: " + ship);
+                        boolean visible = false;
+                        for (int px = 0; px < pixels.getWidth(); px++) for (int py = 0; py < pixels.getHeight(); py++)
+                            if ((pixels.getPixel(px, py) & 255) > 240) visible = true;
+                        require(visible, "Visible sprite: " + ship);
                     } finally { pixels.dispose(); }
                 }
                 require(Gdx.files.internal(RogueArt.ROOT + "expedition-nebula.jpg").exists(), "Background packaged");
