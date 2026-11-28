@@ -31,13 +31,9 @@ jobs:
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
         run: xvfb-run -a -s '-screen 0 1600x900x24' bash gradlew lwjgl3:rogueRenderSmoke --console=plain
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: render-checks
-          path: build/screenshots/*.png
-          if-no-files-found: warn
   windows:
+    permissions:
+      contents: write
     needs: verify
     runs-on: windows-latest
     timeout-minutes: 20
@@ -64,34 +60,17 @@ jobs:
           Compress-Archive -Path build/windows/SpaceChickenKiller -DestinationPath build/release/SpaceChickenKiller-v0.5.0-win64.zip
           Copy-Item lwjgl3/build/libs/SpaceChickenKiller-0.5.0.jar build/release/
           Get-ChildItem build/release -File | ForEach-Object { "$((Get-FileHash $_.FullName -Algorithm SHA256).Hash.ToLower())  $($_.Name)" } | Set-Content build/release/SHA256SUMS.txt
-      - uses: actions/upload-artifact@v4
-        with:
-          name: release-packages
-          path: build/release/*
-          if-no-files-found: error
-  publish:
-    # This exact opt-in commit message is added only after reviewing a successful build.
-    if: >-
-      github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: publish v0.5.0')
-    needs: [verify, windows]
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-    permissions:
-      contents: write
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/download-artifact@v4
-        with:
-          name: release-packages
-          path: build/release
-      - name: Create a new release without modifying any existing release
+      - name: Publish verified Windows release
+        if: github.event_name == 'push' && startsWith(github.event.head_commit.message, 'release: publish v0.5.0')
+        shell: pwsh
         env:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          set -euo pipefail
-          tag=v0.5.0
-          # A pre-existing tag OR release is a hard stop. No --clobber, edits or deletions.
-          if gh release view "$tag" >/dev/null 2>&1; then echo 'Release already exists; refusing to replace it.'; exit 1; fi
-          if git ls-remote --exit-code --tags origin "refs/tags/$tag" >/dev/null 2>&1; then echo 'Tag already exists; refusing to move it.'; exit 1; fi
-          gh release create "$tag" build/release/* --target "$GITHUB_SHA" --latest --title 'Space Chicken Killer v0.5.0 - Roguelike Systems Update' --notes-file docs/release-notes/v0.5.0.md
+          gh release view v0.5.0 2>$null
+          if ($LASTEXITCODE -eq 0) { throw 'Release exists; refusing overwrite' }
+          $tag = git ls-remote --tags origin refs/tags/v0.5.0
+          if ($tag) { throw 'Tag exists; refusing overwrite' }
+          $assets = (Get-ChildItem build/release -File).FullName
+          gh release create v0.5.0 @assets --target $env:GITHUB_SHA --latest --title 'Space Chicken Killer v0.5.0' --notes-file docs/release-notes/v0.5.0.md
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }

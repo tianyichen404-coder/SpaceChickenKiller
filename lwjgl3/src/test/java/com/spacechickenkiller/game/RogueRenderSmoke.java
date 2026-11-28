@@ -22,7 +22,7 @@ public final class RogueRenderSmoke {
                 if (frame == 60) capture("01-menu");
                 if (frame == 65) click(800, 440);
                 if (frame == 140) capture("02-game-mode");
-                if (frame == 145) click(800, 350);
+                if (frame == 145) click(1100, 350);
                 if (frame == 195) {
                     require(getScreen() instanceof RogueBattleScreen, "Game Mode launches expedition");
                     rogue = (RogueBattleScreen)getScreen();
@@ -80,7 +80,7 @@ public final class RogueRenderSmoke {
                 }
                 if (frame == 370) capture("09-defeat");
                 if (frame == 375) click(800, 277);
-                if (frame == 430) { require(getScreen() instanceof MenuHubScreen, "Return to menu"); click(800, 600); }
+                if (frame == 430) { require(getScreen() instanceof MenuHubScreen, "Return to menu"); click(800, 440); }
                 if (frame == 490) capture("09-level-select");
                 if (frame == 495) click(480, 350);
                 if (frame == 550) { require(getScreen() instanceof TutorialBattleScreen, "Level Select launches training"); capture("10-training"); }
