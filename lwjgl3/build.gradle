@@ -238,3 +238,14 @@ tasks.register('normalRenderSmoke', JavaExec) {
   environment '__GL_THREADED_OPTIMIZATIONS', '0'
   jvmArgs '--enable-native-access=ALL-UNNAMED'
 }
+
+tasks.register('playtestCapture', JavaExec) {
+  dependsOn testClasses, jar
+  classpath = files(sourceSets.test.output, tasks.jar.archiveFile)
+  mainClass = 'com.spacechickenkiller.game.PlaytestCapture'
+  def captureDir = rootProject.file('build/gameplay')
+  workingDir = rootProject.file('build')
+  doFirst { captureDir.mkdirs() }
+  systemProperty 'sck.captures', captureDir.absolutePath
+  jvmArgs '--enable-native-access=ALL-UNNAMED'
+}

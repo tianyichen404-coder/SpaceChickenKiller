@@ -28,7 +28,7 @@ jobs:
       - name: Run packaged campaigns, expedition and tutorial
         env:
           LIBGL_ALWAYS_SOFTWARE: '1'
-        run: xvfb-run -a -s '-screen 0 1680x1050x24' bash gradlew lwjgl3:normalRenderSmoke lwjgl3:rogueRenderSmoke --continue --console=plain
+        run: xvfb-run -a -s '-screen 0 2048x1152x24' bash gradlew lwjgl3:normalRenderSmoke lwjgl3:rogueRenderSmoke lwjgl3:playtestCapture --continue --console=plain
       - name: Prepare compact screenshot review
         if: always()
         run: |
