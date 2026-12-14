@@ -13,10 +13,16 @@ concurrency:
 
 jobs:
   regression:
+    permissions:
+      contents: write
+    outputs:
+      draft: ${{ steps.media.outputs.release_id }}
     runs-on: ubuntu-latest
     timeout-minutes: 18
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -42,11 +48,27 @@ jobs:
           retention-days: 5
           if-no-files-found: warn
 
+      - name: Stage ten frames and QA overview in a private draft
+        id: media
+        if: >-
+          github.repository == 'tianyichen404-coder/SpaceChickenKiller' &&
+          github.ref == 'refs/heads/codex/starfall-campaign' && github.event_name == 'push' &&
+          github.event.before == '560436659740b367202d57d88eeeae09da889474' &&
+          github.event.head_commit.message == 'playtest: stage Starfall v0.6.0 private build'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 tools/stage-starfall.py media
+
   windows:
+    needs: regression
+    permissions:
+      contents: write
     runs-on: windows-latest
     timeout-minutes: 20
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
@@ -57,6 +79,8 @@ jobs:
       - name: Bundle and check portable game
         shell: pwsh
         run: ./tools/package-starfall.ps1
+      - name: Check local depot mapping with test IDs (no Steam connection)
+        run: python tools/steam-preview.py 1000 1001
       - name: Install software OpenGL on test host only
         uses: ssciwr/setup-mesa-dist-win@2dfeaebfa514f74c2b8cd8d27108c31486d33e72
         with:
@@ -73,3 +97,13 @@ jobs:
           compression-level: 0
           retention-days: 14
           if-no-files-found: error
+      - name: Attach verified Windows build to the same private draft
+        if: >-
+          github.repository == 'tianyichen404-coder/SpaceChickenKiller' &&
+          github.ref == 'refs/heads/codex/starfall-campaign' && github.event_name == 'push' &&
+          github.event.before == '560436659740b367202d57d88eeeae09da889474' &&
+          github.event.head_commit.message == 'playtest: stage Starfall v0.6.0 private build'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          PLAYTEST_DRAFT: ${{ needs.regression.outputs.draft }}
+        run: python tools/stage-starfall.py windows

@@ -52,13 +52,13 @@ public final class NormalLevelDefinition {
                 assault(2.5f, 380, 85, SCOUT, 410, 585, 150, 6, 75, 80, .85f, NormalEnemy.AssaultMotion.STRAFE),
                 assault(2.5f, 1220, 85, SCOUT, 1190, 585, 150, 6, 75, 80, .85f, NormalEnemy.AssaultMotion.STRAFE)),
             new NormalWave("LAST DEFENSE",
-                assault(0, 800, 0, TANK, 800, 730, 125, 9, 50, 70, .55f, NormalEnemy.AssaultMotion.STRAFE),
-                assault(.5f, 430, 0, GUNNER, 430, 680, 145, 7.5f, 60, 55, .70f, NormalEnemy.AssaultMotion.STRAFE),
-                assault(.5f, 1170, 0, GUNNER, 1170, 680, 145, 7.5f, 60, 55, .70f, NormalEnemy.AssaultMotion.STRAFE),
-                assault(1.4f, 280, 0, SCOUT, 310, 620, 150, 5.5f, 75, 105, 1.15f, NormalEnemy.AssaultMotion.SWEEP),
-                assault(1.4f, 540, 0, SCOUT, 570, 575, 150, 5.5f, 75, 80, .90f, NormalEnemy.AssaultMotion.STRAFE),
-                assault(1.4f, 1060, 0, SCOUT, 1030, 575, 150, 5.5f, 75, 80, .90f, NormalEnemy.AssaultMotion.STRAFE),
-                assault(1.4f, 1320, 0, SCOUT, 1290, 620, 150, 5.5f, 75, 105, 1.15f, NormalEnemy.AssaultMotion.SWEEP)));
+                assault(0, 800, 0, TANK, 800, 730, 125, 13, 50, 70, .55f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(2, 430, 0, GUNNER, 430, 680, 145, 10, 60, 55, .70f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(2, 1170, 0, GUNNER, 1170, 680, 145, 10, 60, 55, .70f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(4, 280, 0, SCOUT, 310, 620, 150, 7, 75, 105, 1.15f, NormalEnemy.AssaultMotion.SWEEP),
+                assault(7, 540, 0, SCOUT, 570, 575, 150, 7, 75, 80, .90f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(7, 1060, 0, SCOUT, 1030, 575, 150, 7, 75, 80, .90f, NormalEnemy.AssaultMotion.STRAFE),
+                assault(4, 1320, 0, SCOUT, 1290, 620, 150, 7, 75, 105, 1.15f, NormalEnemy.AssaultMotion.SWEEP)));
     }
 
     private static NormalWave.Spawn assault(float t, float x, float offset, NormalEnemy.Kind kind, float combatY) {

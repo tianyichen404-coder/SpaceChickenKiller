@@ -136,7 +136,9 @@ final class NormalLevelArt implements Disposable {
         batch.setColor(Color.WHITE);
     }
     float destroyDuration() { return destroyAnimation.getAnimationDuration(); }
-    void enemy(SpriteBatch batch, NormalEnemy enemy, boolean damageFlash) {
+    void enemy(SpriteBatch batch, NormalEnemy enemy, boolean damageFlash, Texture pixel) {
+        if (enemy.kind == NormalEnemy.Kind.BOSS)
+            BossCrest.draw(batch, pixel, sector, world.accent, enemy.x, enemy.y, enemy.size, enemy.age);
         batch.setColor(1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, 1);
         if (enemy.kind == NormalEnemy.Kind.BOSS && sector > 1 && (!damageFlash || enemy.hitFlash <= 0))
             batch.setColor(world.accent);

@@ -48,7 +48,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
     private final Color damageNumberColor = new Color();
     private final Set<Integer> heldKeys = new HashSet<>();
     private final Vector2 pointer = new Vector2();
-    private boolean navigating, showingPauseSettings, personalBest;
+    private boolean navigating, showingPauseSettings, personalBest, newTrail;
     private int lastClock = -1;
     private String clock = "";
     private float pauseWindowX = 450f, pauseWindowY = 170f;
@@ -164,6 +164,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
             settings.isAutoFireEnabled() || down(GameSettings.KeyBinding.SHOOT), down(GameSettings.KeyBinding.ABILITY));
         playPendingWeaponSounds();
         if (controller.state == NormalLevelController.State.COMPLETE && previousState != controller.state) {
+            newTrail = !controller.duel && controller.level.sector == game.campaign().cleared() + 1;
             personalBest = game.campaign().finish(controller);
             game.getAudio().playSectorClear();
         }
@@ -209,7 +210,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
         batch.begin();
         pickupArt.drawSpritePass(batch, controller.pickups);
         for (TankDeath death : controller.tankDeaths) art.tankDeath(batch, death, controller.elapsed);
-        for (NormalEnemy enemy : controller.enemies) art.enemy(batch, enemy, settings.isDamageFlashEnabled());
+        for (NormalEnemy enemy : controller.enemies) art.enemy(batch, enemy, settings.isDamageFlashEnabled(), pauseSettingsPixel);
         for (BossHatchling hatchling : controller.bossHatchlings)
             art.bossHatchling(batch, hatchling, settings.isDamageFlashEnabled());
         for (BossEggProjectile egg : controller.bossEggs)
@@ -308,12 +309,18 @@ public final class NormalLevelScreen extends ScreenAdapter {
             shapes.setColor(.025f, .035f, .055f, fade * .58f);
             shapes.rect(smoke.x - 3, smoke.y - 3, 6, 6);
         }
-        for (NormalProjectile p : controller.projectiles) {
-            if (p.hostile || !p.crimsonRocket()) {
-                // Texture-backed projectile materials render during the SpriteBatch pass.
-            } else if (p.crimsonRocket()) {
-                // Texture-backed missile is rendered during the SpriteBatch pass; smoke remains above.
-            }
+        // Three seconds to intercept: point to the endangered section of the line.
+        for (NormalEnemy e : controller.enemies) {
+            if (e.assaultState != NormalEnemy.AssaultState.ADVANCE) continue;
+            float line = NormalLevelController.BOTTOM_DEFENSE_LINE_Y;
+            float seconds = (e.y - e.radius - line) / (e.assaultAdvanceSpeed * controller.difficulty.threatSpeed);
+            if (seconds > 3) continue;
+            float width = 14 + 30 * Math.max(0, seconds / 3);
+            shapes.setColor(.08f, .02f, .06f, .94f);
+            shapes.rect(e.x-46, line-12, 92, 11);
+            shapes.setColor(1, seconds > 1 ? .69f : .22f, .19f, 1);
+            shapes.rect(e.x-width, line-10, 2*width, 7);
+            shapes.triangle(e.x-10, line-29, e.x+10, line-29, e.x, line-15);
         }
         for (NormalLevelController.Effect e : controller.effects) {
             float fade = 1 - e.age * 2;
@@ -530,7 +537,9 @@ public final class NormalLevelScreen extends ScreenAdapter {
             controller.abilityCooldown <= 0 ? Color.CYAN : Color.SKY);
         text(smallFont, Input.Keys.toString(settings.getKeyBinding(GameSettings.KeyBinding.ABILITY)),
             ABILITY_CARD_X, ABILITY_CARD_Y - 18, ABILITY_CARD_WIDTH, Align.center, Color.LIGHT_GRAY);
-        text(smallFont, "AUTO FIRE " + (settings.isAutoFireEnabled() ? "ON" : "OFF") + " / " + moveKeys() + " MOVE", CONTROL_HINT_X + 8, CONTROL_HINT_Y + 27,
+        String fireHint = settings.isAutoFireEnabled() ? "AUTO" : "HOLD " + Input.Keys.toString(settings.getKeyBinding(GameSettings.KeyBinding.SHOOT));
+        String keys = moveKeys();
+        text(smallFont, fireHint + "  /  " + (keys.length() <= 6 ? keys + " MOVE" : "MOVE"), CONTROL_HINT_X + 8, CONTROL_HINT_Y + 27,
             CONTROL_HINT_WIDTH - 16, Align.center, Color.LIGHT_GRAY);
         float buffY = 779f;
         if (controller.pickupBuffs.shieldActive()) {
@@ -563,9 +572,14 @@ public final class NormalLevelScreen extends ScreenAdapter {
             }
         } else if (controller.betweenWaves()) {
             text(titleFont, controller.nextEncounter(), 300, 534, 1000, Align.center, Color.WHITE);
-            text(bodyFont, controller.waveNumber() == 0 ? controller.level.title : "SECTOR CLEAR  /  NEXT FORMATION APPROACHING", 250, 485, 1100, Align.center, Color.SKY);
-            if (controller.waveNumber() == 0)
-                text(smallFont, "DON'T LET ENEMIES REACH THE DEFENSE LINE.", 250, 451, 1100, Align.center, Color.CYAN);
+            text(bodyFont, controller.waveNumber() == 0 ? controller.level.title : "WAVE CLEAR  /  INCOMING", 250, 485, 1100, Align.center, Color.SKY);
+            if (controller.waveNumber() == 0) {
+                text(smallFont, "PROTECT THE DEFENSE LINE", 250, 451, 1100, Align.center, Color.CYAN);
+                String tip = controller.character == NormalCharacter.DEFAULT
+                    ? "PIXEL    /    RELEASE LEFT OR RIGHT TO FIRE"
+                    : "CRIMSON    /    FLY NEAR YOUR TARGET TO GUIDE YOUR VOLLEY";
+                text(smallFont, tip, 250, 422, 1100, Align.center, Color.WHITE);
+            }
         }
         batch.end();
     }
@@ -676,7 +690,11 @@ public final class NormalLevelScreen extends ScreenAdapter {
                 text(smallFont, result.flavor, 450, 487, 700, Align.center, result.flavorColor);
                 text(smallFont, stats, 450, 444, 700, Align.center, Color.LIGHT_GRAY);
             }
-            text(smallFont, "ENTER  CONTINUE      R  RETRY      ESC  SELECT", 450, 254, 700, Align.center, Color.SKY);
+            if (newTrail) {
+                String trail = DriveTrail.values()[controller.level.sector].label;
+                text(smallFont, trail + " TRAIL UNLOCKED    /    EQUIP IN CHARACTER", 450, 268, 700, Align.center, Color.GOLD);
+            }
+            text(smallFont, "ENTER  CONTINUE      R  RETRY      ESC  SELECT", 450, newTrail ? 236 : 254, 700, Align.center, Color.SKY);
         }
         if (paused) {
             buttonText("RESUME", panelX + 110f, panelY + 261f);

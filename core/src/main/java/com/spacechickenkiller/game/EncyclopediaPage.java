@@ -191,7 +191,7 @@ final class EncyclopediaPage extends SimpleMenuPage {
         if (selectedMode == Mode.NORMAL) return Arrays.asList(
             entry("SCOUT", "LIGHT ASSAULT",
                 "The standard invasion fighter. Scouts enter in formations, hold or strafe inside their assigned combat lane, and eventually advance toward the defense line. Their low durability makes them easy to remove individually, but groups can divide the player's attention.",
-                "24 HP  //  RADIUS 26  //  RENDER SIZE 84\n\nWEAPON\nFires one straight egg projectile downward at speed 260 every 1.8 seconds.\n\nTHREAT\nAny standard enemy crossing the defense line immediately fails the Normal mission. Scouts can drop shared combat pickups when destroyed.",
+                "24 HP  //  RADIUS 26  //  RENDER SIZE 84\n\nWEAPON\nFires one straight egg projectile downward at speed 260 every 1.8 seconds.\n\nTHREAT\nA breach ends the mission. Story saves the first two breaches. Scouts can drop shared combat pickups when destroyed.",
                 CYAN, "SCOUT"),
             entry("GUNNER", "RANGED ATTACKER",
                 "A reinforced ranged fighter introduced in the Crossfire wave. Gunners strafe inside combat lanes and cover a wider section of the screen than Scouts, forcing the player to read gaps instead of dodging a single lane.",
@@ -215,8 +215,19 @@ final class EncyclopediaPage extends SimpleMenuPage {
                     + "PHASE 4  //  BELOW 25%\nThe lock-on sequence repeats again. IRON BEAK then combines two legacy patterns at the same time. Its radial ring grows from 16 to 21 projectiles and fires faster.\n\n"
                     + "EGG HATCH\nOutside threshold sequences, every 6 seconds the Boss launches 3 eggs in an 18-degree spread at speed 235. Eggs hatch into self-destructing Boss Hatchlings; no more than 6 hatchlings can be active.\n\n"
                     + "THRESHOLD ARMOR\nWhile the lock-on and required signature attack are running, damage is clamped at the current 75%, 50%, or 25% health gate. Normal attacks resume only after the phase sequence finishes.",
-                RED, "COMMANDER")
-        );
+                RED, "COMMANDER"),
+            sectorBoss(2, "SOLAR RAILS",
+                "Cinder Wing dives as it reaches the edge of each pass. Five striped lanes light up across the field.",
+                "Stand between the stripes. Each set shifts by half a lane, so your last refuge is rarely safe twice."),
+            sectorBoss(3, "PRISM GATE",
+                "Prism Talon traces a figure eight over the ice. Two curtains close on the field, leaving one narrow opening.",
+                "Move to the center of the opening as soon as you see the stripes. The gate narrows after each threshold."),
+            sectorBoss(4, "VOID BLOOM",
+                "Void Caller marks where you were when the warning appeared, then collapses the circle.",
+                "Leave the circle before the meter fills. The blast grows with each phase. Keep open space to one side."),
+            sectorBoss(5, "CROWN CROSS",
+                "The Matriarch combines the three previous sectors' warnings, then traps your last position in a cross.",
+                "Expect rails, a gate, a circle, then a cross. During the cross move diagonally until you have cleared both bars."));
         return Arrays.asList(
             entry("CHASER", "CLOSE ASSAULT",
                 "The basic Expedition pursuer. Chasers continuously close distance and deal contact damage. Their health and movement speed increase as the five-minute expedition continues, so late-run swarms are more dangerous than early ones.",
@@ -304,8 +315,16 @@ final class EncyclopediaPage extends SimpleMenuPage {
         return result;
     }
 
+    private Entry sectorBoss(int id, String pattern, String description, String tactic) {
+        NormalLevelDefinition level = Campaign.level(id);
+        return new Entry(level.bossName, "SECTOR 0" + id, description, level.bossHealth + " HP  //  " + pattern
+            + "\n\n" + tactic + "\n\nARMOR\nAt 75%, 50% and 25% the boss must finish a marked attack before it takes more damage. Watch the bar for OPEN."
+            + "\n\nPRACTICE\nClear " + Campaign.name(id) + ", then select its planet and press B to replay the duel.",
+            SectorWorld.accent(id), "COMMANDER", id);
+    }
+
     private Entry entry(String name, String tag, String description, String details, Color accent, String icon) {
-        return new Entry(name, tag, description, details, new Color(accent), icon);
+        return new Entry(name, tag, description, details, new Color(accent), icon, 0);
     }
 
     private int pageCount(List<Entry> entries) { return Math.max(1, (entries.size() + PAGE_SIZE - 1) / PAGE_SIZE); }
@@ -479,7 +498,11 @@ final class EncyclopediaPage extends SimpleMenuPage {
                 float width = "COMMANDER".equals(entry.icon) ? 140f
                     : "HATCHLING".equals(entry.icon) ? 72f : 104f;
                 float height = "COMMANDER".equals(entry.icon) ? 120f : width;
-                batch.setColor(1f, 1f, 1f, alpha);
+                if (entry.sector > 1) {
+                    BossCrest.draw(batch, hub.pixelTexture(), entry.sector, entry.accent, centerX, centerY, width, previewTime);
+                    batch.setColor(entry.accent.r, entry.accent.g, entry.accent.b, alpha);
+                }
+                else batch.setColor(1f, 1f, 1f, alpha);
                 batch.draw(region, centerX - width / 2f, centerY - height / 2f,
                     width / 2f, height / 2f, width, height, 1f, 1f, 0f);
                 return;
@@ -527,7 +550,9 @@ final class EncyclopediaPage extends SimpleMenuPage {
     private static final class Entry {
         final String name, tag, description, details, icon;
         final Color accent;
-        Entry(String name, String tag, String description, String details, Color accent, String icon) {
+        final int sector;
+        Entry(String name, String tag, String description, String details, Color accent, String icon, int sector) {
+            this.sector = sector;
             this.name = name; this.tag = tag; this.description = description; this.details = details; this.accent = accent; this.icon = icon;
         }
     }

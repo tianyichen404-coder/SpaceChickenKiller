@@ -123,7 +123,7 @@ final class CharacterRoster extends Actor {
             new Rectangle(getX(), getY(), getWidth(), getHeight()), scissors);
         batch.flush();
         if (!ScissorStack.pushScissors(scissors)) return;
-        for (int i = 0; i < slots.length; i++) slots[i].draw(batch, parentAlpha,
+        for (int i = 0; i < slots.length; i++) slots[i].draw(batch, parentAlpha, i,
             getX() + scroll + i * (CARD_WIDTH + CARD_SPACING), getY() + 15f, i == hoverIndex);
         batch.flush();
         ScissorStack.popScissors();
@@ -204,12 +204,12 @@ final class CharacterRoster extends Actor {
                 muzzleFlashRemaining = NormalCharacterArt.CRIMSON_MUZZLE_FLASH_DURATION;
             }
         }
-        void draw(Batch batch, float alpha, float cardX, float cardY, boolean hover) {
+        void draw(Batch batch, float alpha, int slotIndex, float cardX, float cardY, boolean hover) {
             float scale = visualScale;
             float x = cardX + (CARD_WIDTH - CARD_WIDTH * scale) / 2f, y = cardY + (CARD_HEIGHT - CARD_HEIGHT * scale) / 2f;
             float w = CARD_WIDTH * scale, h = CARD_HEIGHT * scale;
             if (character == null) {
-                int id = java.util.Arrays.asList(slots).indexOf(this) - 1;
+                int id = slotIndex - 1;
                 if (hub.campaign().cleared() < id) drawLocked(batch, alpha, x, y, w, h, scale, hover, id);
                 else {
                     DriveTrail drive = DriveTrail.values()[id];

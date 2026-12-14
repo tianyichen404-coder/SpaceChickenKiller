@@ -34,3 +34,8 @@ No Steam Cloud or online account is required. Keep your saves when updating:
 extract a new version into a separate folder. Never mix app/runtime versions.
 This is a pre-release build. For bug reports include the sector, ship, difficulty,
 what happened and a screenshot if possible.
+
+CREDITS
+Based on the COMP380 Space Chicken Killer team project.
+Built with libGDX, LWJGL and OpenJDK. Font notices: see licenses/.
+Java runtime notices: see runtime/legal/.

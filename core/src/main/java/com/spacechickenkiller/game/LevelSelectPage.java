@@ -127,8 +127,8 @@ final class LevelSelectPage extends SimpleMenuPage {
             box(b, getX(), getY(), getWidth(), getHeight(), BRIGHT, hover && enabled ? .25f : .09f);
             int best = progress.best(selected, true);
             String label = !duel ? "[TAB]  " + progress.difficulty().name() + "  >" :
-                !enabled ? "CLEAR TO UNLOCK DUEL" : "[B] DUEL 0"+selected+(best > 0 ? "  "+CampaignProgress.time(best) : "  /  BOSS ONLY");
-            line(b, hub.pageButtonFont(), label, getX(), getY()+36, getWidth(), Align.center, enabled ? BRIGHT : MUTED);
+                !enabled ? "DUEL LOCKED" : "[B] DUEL 0"+selected+(best > 0 ? "  "+CampaignProgress.time(best) : "  /  BOSS ONLY");
+            line(b, duel ? hub.hudSmallFont() : hub.pageButtonFont(), label, getX(), getY()+36, getWidth(), Align.center, enabled ? BRIGHT : MUTED);
             b.setColor(Color.WHITE);
         }
     }

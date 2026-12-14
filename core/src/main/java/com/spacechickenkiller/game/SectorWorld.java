@@ -23,7 +23,7 @@ final class SectorWorld implements Disposable {
         String[] palette = PALETTES[sector - 1];
         int[] ink = new int[palette.length];
         for (int i = 0; i < ink.length; i++) ink[i] = Color.rgba8888(Color.valueOf(palette[i]));
-        accent = Color.valueOf(palette[5]);
+        accent = accent(sector);
         nebula = Color.valueOf(palette[4]).lerp(Color.WHITE, .25f).mul(.60f);
         nebula.a = 1;
         Pixmap atlas = new Pixmap(WIDTH, HEIGHT, Pixmap.Format.RGBA8888);
@@ -36,6 +36,8 @@ final class SectorWorld implements Disposable {
             texture.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest);
         } finally { atlas.dispose(); }
     }
+
+    static Color accent(int id) { return Color.valueOf(PALETTES[id - 1][5]); }
 
     static int sample(int id, int x, int y) {
         double r = Math.sqrt(x*x + y*y);
