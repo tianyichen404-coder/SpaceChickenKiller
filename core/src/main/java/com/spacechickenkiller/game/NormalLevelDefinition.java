@@ -6,11 +6,12 @@ import java.util.List;
 import static com.spacechickenkiller.game.NormalEnemy.Kind.*;
 import static com.spacechickenkiller.game.NormalEnemy.Path.*;
 
-/** Level content lives here, separate from simulation and rendering. Only Level 1 exists. */
+/** Level content lives here, separate from simulation and rendering. Campaign sectors and custom test scenarios share this format. */
 public final class NormalLevelDefinition {
     public final String title, background, bossName;
     public final List<NormalWave> waves;
     public final int bossHealth;
+    final int sector;
     /** Always present for Normal levels; visuals may be themed later without changing breach logic. */
     public final NormalDefenseLineVisual defenseLineVisual;
 
@@ -19,6 +20,11 @@ public final class NormalLevelDefinition {
     }
     public NormalLevelDefinition(String title, String background, String bossName, int bossHealth,
                                  NormalDefenseLineVisual defenseLineVisual, NormalWave... waves) {
+        this(0, title, background, bossName, bossHealth, defenseLineVisual, waves);
+    }
+    NormalLevelDefinition(int sector, String title, String background, String bossName, int bossHealth,
+                          NormalDefenseLineVisual defenseLineVisual, NormalWave... waves) {
+        this.sector = sector;
         if (waves.length == 0 || bossHealth <= 0) throw new IllegalArgumentException("Incomplete level");
         this.title = title; this.background = background; this.bossName = bossName; this.bossHealth = bossHealth;
         this.defenseLineVisual = defenseLineVisual == null ? NormalDefenseLineVisual.DEFAULT : defenseLineVisual;
@@ -26,8 +32,8 @@ public final class NormalLevelDefinition {
     }
 
     public static NormalLevelDefinition level1() {
-        return new NormalLevelDefinition("LEVEL 1  /  FIRST CONTACT", "art/v0.3.0/expedition-nebula.jpg",
-            "IRON BEAK", 1100,
+        return new NormalLevelDefinition(1, "LEVEL 1  /  FIRST CONTACT", "art/v0.3.0/expedition-nebula.jpg",
+            "IRON BEAK", 1100, NormalDefenseLineVisual.DEFAULT,
             new NormalWave("SCOUT PATROL",
                 assault(0, 520, 0, SCOUT, 690), assault(.35f, 800, 0, SCOUT, 720), assault(.7f, 1080, 0, SCOUT, 690)),
             new NormalWave("V FORMATION",

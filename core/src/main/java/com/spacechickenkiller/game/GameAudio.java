@@ -55,6 +55,8 @@ final class GameAudio implements Disposable {
     private final Sound hatchlingExplosion;
     private final java.util.Map<BossHatchling, Long> hatchlingLoops = new java.util.IdentityHashMap<>();
     private final Sound bossWarning;
+    private final Sound sectorClear;
+    private boolean warningPaused;
     private final Music menuMusic;
     private final Music normalLevelMusic;
     private final Music normalBossMusic;
@@ -78,6 +80,7 @@ final class GameAudio implements Disposable {
         empPickup = Gdx.audio.newSound(Gdx.files.internal(EMP_PICKUP_PATH));
         bossLockRelease = Gdx.audio.newSound(Gdx.files.internal(BOSS_LOCK_RELEASE_PATH));
         hatchlingExplosion = Gdx.audio.newSound(Gdx.files.internal(HATCHLING_EXPLOSION_PATH));
+        sectorClear = Gdx.audio.newSound(Gdx.files.internal("audio/sfx/sector_clear.wav"));
         bossWarning = Gdx.audio.newSound(Gdx.files.internal(BOSS_WARNING_PATH));
         menuMusic = music(MENU_MUSIC_PATH);
         normalLevelMusic = music(NORMAL_LEVEL_MUSIC_PATH);
@@ -154,7 +157,15 @@ final class GameAudio implements Disposable {
     void updateBossWarningVolume() {
         if (bossWarningSoundId >= 0L) bossWarning.setVolume(bossWarningSoundId, sfxVolume(BOSS_WARNING_GAIN));
     }
+    void playSectorClear() { play(sectorClear, .55f); }
+    void setWarningPaused(boolean pause) {
+        if (bossWarningSoundId < 0 || warningPaused == pause) return;
+        warningPaused = pause;
+        if (pause) bossWarning.pause(bossWarningSoundId);
+        else bossWarning.resume(bossWarningSoundId);
+    }
     void stopBossWarning() {
+        warningPaused = false;
         if (bossWarningSoundId >= 0L) bossWarning.stop(bossWarningSoundId);
         bossWarningSoundId = -1L;
     }
@@ -208,6 +219,7 @@ final class GameAudio implements Disposable {
         empPickup.dispose();
         stopBossWarning();
         bossWarning.dispose();
+        sectorClear.dispose();
         bossLockRelease.dispose();
         menuMusic.dispose();
         normalLevelMusic.dispose();

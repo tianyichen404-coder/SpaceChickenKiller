@@ -48,7 +48,9 @@ public final class NormalLevelScreen extends ScreenAdapter {
     private final Color damageNumberColor = new Color();
     private final Set<Integer> heldKeys = new HashSet<>();
     private final Vector2 pointer = new Vector2();
-    private boolean navigating, showingPauseSettings;
+    private boolean navigating, showingPauseSettings, personalBest;
+    private int lastClock = -1;
+    private String clock = "";
     private float pauseWindowX = 450f, pauseWindowY = 170f;
     private boolean draggingPauseWindow;
     private int pauseDragPointer = -1;
@@ -61,6 +63,15 @@ public final class NormalLevelScreen extends ScreenAdapter {
     private final InputAdapter input = new InputAdapter() {
         @Override public boolean keyDown(int key) {
             if (navigating) return true;
+            if (controller.state == NormalLevelController.State.COMPLETE || controller.state == NormalLevelController.State.LOST) {
+                if (playerDestroying() && destroyAnimationTime < art.destroyDuration()) return true;
+                if (key == Input.Keys.ESCAPE) returnToLevels();
+                else if (key == Input.Keys.R) restart();
+                else if (key == Input.Keys.ENTER) { if (canAdvance()) advance(); else returnToLevels(); }
+                else return true;
+                game.getAudio().playUiClick();
+                return true;
+            }
             if (showingPauseSettings) {
                 if (pauseSettingsContent.handleKeyDown(key)) return true;
                 if (key == Input.Keys.ESCAPE || key == settings.getKeyBinding(GameSettings.KeyBinding.PAUSE)) { hidePauseSettings(); return true; }
@@ -100,6 +111,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
                 if (inside(pauseWindowX, pauseWindowY, PAUSE_WINDOW_WIDTH, PAUSE_WINDOW_HEIGHT)) return true;
             } else {
                 if (playerDestroying() && destroyAnimationTime < art.destroyDuration()) return true;
+                if (canAdvance() && inside(560, 438, 480, 58)) { game.getAudio().playUiClick(); advance(); return true; }
                 if (inside(560, 362, 480, 58)) { game.getAudio().playUiClick(); returnToLevels(); return true; }
                 if (inside(560, 286, 480, 58)) { game.getAudio().playUiClick(); restart(); return true; }
             }
@@ -124,9 +136,12 @@ public final class NormalLevelScreen extends ScreenAdapter {
     };
 
     public NormalLevelScreen(Main game) { this(game, NormalLevelDefinition.level1()); }
-    public NormalLevelScreen(Main game, NormalLevelDefinition level) {
+    public NormalLevelScreen(Main game, NormalLevelDefinition level) { this(game, level, false); }
+    NormalLevelScreen(Main game, NormalLevelDefinition level, boolean duel) {
         this.game = game; settings = game.getSettings();
-        controller = new NormalLevelController(level, game.getSelectedCharacter()); art = new NormalLevelArt(level, game.getSelectedCharacter());
+        controller = new NormalLevelController(level, game.getSelectedCharacter(), new java.util.Random(),
+            game.campaign().difficulty(), duel);
+        art = new NormalLevelArt(level, game.getSelectedCharacter());
         pauseSettingsPixel = pauseSettingsPixel();
         pauseSettingsStage = new Stage(viewport);
         pauseSettingsContent = new SettingsContent(settings, pauseSettingsPixel, 255f, 245f, 1090f, 330f, 1060f, 180f, 250f, 52f, true);
@@ -148,11 +163,17 @@ public final class NormalLevelScreen extends ScreenAdapter {
         controller.update(delta, horizontalMovement, axis(GameSettings.KeyBinding.MOVE_UP, GameSettings.KeyBinding.MOVE_DOWN),
             settings.isAutoFireEnabled() || down(GameSettings.KeyBinding.SHOOT), down(GameSettings.KeyBinding.ABILITY));
         playPendingWeaponSounds();
-        if (controller.isBossWarningPending() && !bossWarning.isActive()) {
+        if (controller.state == NormalLevelController.State.COMPLETE && previousState != controller.state) {
+            personalBest = game.campaign().finish(controller);
+            game.getAudio().playSectorClear();
+        }
+        boolean playing = controller.state == NormalLevelController.State.PLAYING;
+        if (playing && controller.isBossWarningPending() && !bossWarning.isActive()) {
             bossWarning.start();
             game.getAudio().startBossWarning();
         }
-        if (bossWarning.isActive()) {
+        if (bossWarning.isActive()) game.getAudio().setWarningPaused(!playing);
+        if (playing && bossWarning.isActive()) {
             game.getAudio().updateBossWarningVolume();
             if (bossWarning.update(delta)) {
                 game.getAudio().stopBossWarning();
@@ -182,6 +203,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
         batch.setProjectionMatrix(viewport.getCamera().combined);
         shapes.setProjectionMatrix(viewport.getCamera().combined);
         batch.begin(); art.background(batch, controller.elapsed); art.defenseLine(batch); batch.end();
+        drawSectorAttack();
         pickupArt.drawProceduralPass(shapes, controller.pickups);
         drawCombatShapes();
         batch.begin();
@@ -331,6 +353,49 @@ public final class NormalLevelScreen extends ScreenAdapter {
         PickupEffectArt.draw(shapes, controller.pickupBuffs, controller.x, controller.y, controller.elapsed);
         shapes.end();
     }
+    private void drawSectorAttack() {
+        SectorAttack a = controller.hazard;
+        if (!a.active()) return;
+        beginShapes();
+        for (int i = 0; i < a.count; i++) {
+            float x = a.left[i], width = a.right[i] - x;
+            dangerFill(a);
+            shapes.rect(x, 0, width, 900);
+            shapes.setColor(1, .65f, .3f, .94f);
+            shapes.rect(x, 0, 3, 900);
+            shapes.rect(x + width - 3, 0, 3, 900);
+            for (int y = 20; y < 900; y += 88) {
+                shapes.rectLine(x+7, y, x+19, y+12, 4);
+                shapes.rectLine(x+width-7, y, x+width-19, y+12, 4);
+            }
+        }
+        if (a.pattern == SectorAttack.Pattern.CROSS) {
+            dangerFill(a);
+            shapes.rect(0, a.y-a.radius, 1600, a.radius*2);
+            shapes.setColor(Color.GOLD);
+            shapes.rect(0, a.y-a.radius, 1600, 3);
+            shapes.rect(0, a.y+a.radius-3, 1600, 3);
+        } else if (a.pattern == SectorAttack.Pattern.BLAST) {
+            dangerFill(a);
+            shapes.circle(a.x, a.y, a.radius, 64);
+            shapes.setColor(Color.GOLD);
+            for (int i = 0; i < 64; i++) {
+                float angle = i * .09817477f;
+                float dx = (float)Math.cos(angle), dy = (float)Math.sin(angle);
+                shapes.rectLine(a.x + dx*a.radius, a.y + dy*a.radius,
+                    a.x + dx*(a.radius-10), a.y + dy*(a.radius-10), 4);
+            }
+        }
+        shapes.setColor(.05f, .05f, .1f, .9f);
+        shapes.rect(600, 747, 400, 6);
+        shapes.setColor(Color.GOLD);
+        shapes.rect(600, 747, 400*a.charge(), 6);
+        shapes.end();
+    }
+    private void dangerFill(SectorAttack a) {
+        shapes.setColor(1, .14f, .08f, a.firing() ? .64f : .12f + .16f*a.charge());
+    }
+
     private void drawBossTargetLockReticle() {
         NormalBossTargetLockAttack attack = controller.bossTargetLockAttack;
         if (!attack.active) return;
@@ -442,7 +507,16 @@ public final class NormalLevelScreen extends ScreenAdapter {
         shapes.end();
         batch.begin();
         text(bodyFont, controller.level.title, 44, 872, 360, Align.left, Color.WHITE);
-        text(smallFont, controller.isBossEncounter() ? "BOSS ENCOUNTER" : "WAVE " + controller.waveNumber() + " / " + controller.level.waves.size() + "   " + controller.encounterName(), 44, 843, 370, Align.left, Color.SKY);
+        int seconds = (int)controller.elapsed;
+        if (seconds != lastClock) {
+            lastClock = seconds;
+            clock = (controller.duel ? "DUEL  " : "") + controller.difficulty.name()
+                + "   " + CampaignProgress.time(seconds * 1000).substring(0, 5);
+        }
+        text(smallFont, clock, 44, 809, 360, Align.left, Color.LIGHT_GRAY);
+        if (controller.difficulty.saves > 0)
+            text(smallFont, "LINE SAVES: " + Math.max(0, controller.difficulty.saves - controller.breaches), 1170, 808, 380, Align.right, Color.GOLD);
+        text(smallFont, controller.isBossEncounter() || controller.duel ? "BOSS ENCOUNTER" : "WAVE " + controller.waveNumber() + " / " + controller.level.waves.size() + "   " + controller.encounterName(), 44, 843, 370, Align.left, Color.SKY);
         art.health(batch, controller.hp, controller.maxHp);
         text(smallFont, "PAUSE", 1450, 863, 115, Align.center, Color.SKY);
         String ability = controller.abilityCooldown <= 0 ? "READY" : String.format(java.util.Locale.ROOT, "%.1fs", controller.abilityCooldown);
@@ -456,7 +530,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
             ABILITY_CARD_X, ABILITY_CARD_Y - 18, ABILITY_CARD_WIDTH, Align.center, Color.LIGHT_GRAY);
         text(smallFont, "AUTO FIRE " + (settings.isAutoFireEnabled() ? "ON" : "OFF") + " / " + moveKeys() + " MOVE", CONTROL_HINT_X + 8, CONTROL_HINT_Y + 27,
             CONTROL_HINT_WIDTH - 16, Align.center, Color.LIGHT_GRAY);
-        float buffY = 790f;
+        float buffY = 779f;
         if (controller.pickupBuffs.shieldActive()) {
             text(smallFont, "SHIELD", 30, buffY, 300, Align.left, Color.CYAN); buffY -= 24f;
         }
@@ -479,10 +553,15 @@ public final class NormalLevelScreen extends ScreenAdapter {
         }
         if (boss != null) {
             text(bodyFont, controller.level.bossName, 495, 878, 610, Align.center, Color.WHITE);
-            text(smallFont, bossPhaseText(controller.bossPhase(boss)), 495, 846, 610, Align.center, Color.SALMON);
+            text(smallFont, controller.level.sector <= 1 ? bossPhaseText(controller.bossPhase(boss)) :
+                "PHASE " + boss.bossPhase + (boss.bossGateActive ? "  /  ARMORED" : "  /  OPEN"), 495, 846, 610, Align.center, Color.SALMON);
+            if (controller.hazard.active()) {
+                text(bodyFont, controller.hazard.hint(), 201, 781, 1200, Align.center, Color.BLACK);
+                text(bodyFont, controller.hazard.hint(), 200, 783, 1200, Align.center, Color.GOLD);
+            }
         } else if (controller.betweenWaves()) {
             text(titleFont, controller.nextEncounter(), 300, 534, 1000, Align.center, Color.WHITE);
-            text(bodyFont, controller.waveNumber() == 0 ? "HOLD THE LINE. KEEP FLYING." : "SECTOR CLEAR  /  NEXT FORMATION APPROACHING", 250, 485, 1100, Align.center, Color.SKY);
+            text(bodyFont, controller.waveNumber() == 0 ? controller.level.title : "SECTOR CLEAR  /  NEXT FORMATION APPROACHING", 250, 485, 1100, Align.center, Color.SKY);
             if (controller.waveNumber() == 0)
                 text(smallFont, "DON'T LET ENEMIES REACH THE DEFENSE LINE.", 250, 451, 1100, Align.center, Color.CYAN);
         }
@@ -567,7 +646,7 @@ public final class NormalLevelScreen extends ScreenAdapter {
             buttonShape(panelY + 109f, panelX + 110f, 480, 58);
             buttonShape(panelY + 33f, panelX + 110f, 480, 58);
         }
-        else { buttonShape(362); buttonShape(286); }
+        else { if (canAdvance()) buttonShape(438); buttonShape(362); buttonShape(286); }
         shapes.end();
         batch.begin();
         if (paused) {
@@ -576,13 +655,26 @@ public final class NormalLevelScreen extends ScreenAdapter {
             text(titleFont, "PAUSED", panelX,
                 titleBarBottom + (PAUSE_TITLE_BAR_HEIGHT + pauseTitle.height) / 2f,
                 PAUSE_WINDOW_WIDTH, Align.center, Color.WHITE);
-            text(bodyFont, "LEVEL 1  /  FIRST CONTACT", panelX, panelY + 380f, 700, Align.center, Color.SKY);
+            text(bodyFont, controller.level.title + (controller.duel ? "  /  DUEL" : ""), panelX, panelY + 380f, 700, Align.center, Color.SKY);
         } else {
             text(titleFont, result.titleText, 450, 642, 700, Align.center, result.title);
             text(bodyFont, result.reason, 450, 582, 700, Align.center, result.reasonColor);
-            text(bodyFont, result.message, 450, 530, 700, Align.center, result.messageColor);
-            text(smallFont, result.flavor, 450, 487, 700, Align.center, result.flavorColor);
-            text(smallFont, "TARGETS DESTROYED  " + controller.kills, 450, 440, 700, Align.center, Color.LIGHT_GRAY);
+            String stats = CampaignProgress.time(Math.round(controller.elapsed * 1000))
+                + "   /   " + controller.kills + " KILLS   /   " + controller.hits + " HITS";
+            if (controller.state == NormalLevelController.State.COMPLETE) {
+                text(bodyFont, stats, 450, 548, 700, Align.center, Color.WHITE);
+                String award = controller.duel ? "DUEL" : CampaignProgress.earned(controller.hits, controller.breaches) + " / 3 STARS";
+                text(smallFont, game.campaign().saveFailed() ? "SAVE FAILED  /  SESSION ONLY" :
+                    award + (personalBest ? "    NEW BEST" : "") + "    /    " + controller.difficulty.name(),
+                    450, 516, 700, Align.center, Color.GOLD);
+                if (canAdvance()) buttonText("NEXT: " + Campaign.name(controller.level.sector + 1), 438);
+                else text(bodyFont, controller.duel ? "DUEL WON" : "ALL FIVE SECTORS SECURED", 450, 472, 700, Align.center, Color.CYAN);
+            } else {
+                text(bodyFont, result.message, 450, 530, 700, Align.center, result.messageColor);
+                text(smallFont, result.flavor, 450, 487, 700, Align.center, result.flavorColor);
+                text(smallFont, stats, 450, 444, 700, Align.center, Color.LIGHT_GRAY);
+            }
+            text(smallFont, "ENTER  CONTINUE      R  RETRY      ESC  SELECT", 450, 254, 700, Align.center, Color.SKY);
         }
         if (paused) {
             buttonText("RESUME", panelX + 110f, panelY + 261f);
@@ -592,13 +684,14 @@ public final class NormalLevelScreen extends ScreenAdapter {
         }
         else {
             buttonText(controller.state == NormalLevelController.State.COMPLETE ? "CONTINUE TO LEVEL SELECT" : "RETURN TO LEVEL SELECT", 362);
-            buttonText("RETRY LEVEL 1", 286);
+            buttonText(controller.duel ? "RETRY DUEL" : "RETRY LEVEL " + controller.level.sector, 286);
         }
         batch.end();
     }
     private ResultStyle resultStyle() {
         if (controller.state == NormalLevelController.State.COMPLETE)
-            return new ResultStyle("MISSION COMPLETE", "SECTOR SECURED", "The chicken invasion has been contained.", "Humanity survives. For now.",
+            return new ResultStyle(controller.duel ? "DUEL COMPLETE" : canAdvance() ? "MISSION COMPLETE" : "CAMPAIGN COMPLETE",
+                controller.level.bossName + " DEFEATED", "The chicken invasion has been contained.", "Humanity survives. For now.",
                 color("63F5D2"), color("E8FFFF"), color("A8B8C4"), color("FFD76A"));
         if (controller.lossReason == NormalLevelController.LossReason.DEFENSE_BREACHED)
             return new ResultStyle("MISSION FAILED", "DEFENSE LINE BREACHED", "The chickens got through.", "HUMANITY IS DOOMED.",
@@ -629,7 +722,18 @@ public final class NormalLevelScreen extends ScreenAdapter {
             return generator.generateFont(p);
         } finally { generator.dispose(); }
     }
-    private void restart() { navigating = true; Gdx.app.postRunnable(() -> game.setScreen(new NormalLevelScreen(game, controller.level))); }
+    private boolean canAdvance() {
+        return !controller.duel && controller.state == NormalLevelController.State.COMPLETE
+            && controller.level.sector > 0 && controller.level.sector < Campaign.COUNT;
+    }
+    private void advance() {
+        navigating = true;
+        Gdx.app.postRunnable(() -> game.setScreen(new NormalLevelScreen(game, Campaign.level(controller.level.sector + 1))));
+    }
+    private void restart() {
+        navigating = true;
+        Gdx.app.postRunnable(() -> game.setScreen(new NormalLevelScreen(game, controller.level, controller.duel)));
+    }
     private void returnToLevels() { navigating = true; Gdx.app.postRunnable(() -> game.setScreen(MenuHubScreen.atLevelSelect(game))); }
     private Texture pauseSettingsPixel() {
         Pixmap pixmap = new Pixmap(1, 1, Pixmap.Format.RGBA8888);

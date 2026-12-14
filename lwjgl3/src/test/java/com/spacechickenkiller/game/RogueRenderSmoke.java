@@ -13,6 +13,7 @@ public final class RogueRenderSmoke {
     public static void main(String[] args) {
         Lwjgl3ApplicationConfiguration cfg = new Lwjgl3ApplicationConfiguration();
         cfg.setTitle("Space Chicken Killer - render check"); cfg.setWindowedMode(1600, 900);
+        cfg.setPreferencesConfig(NormalRenderSmoke.tempDirectory(), com.badlogic.gdx.Files.FileType.Absolute);
         cfg.disableAudio(true); cfg.setForegroundFPS(60);
         new Lwjgl3Application(new Main() {
             int frame; RogueBattleScreen rogue; String pendingCapture;
@@ -20,7 +21,7 @@ public final class RogueRenderSmoke {
                 frame++;
                 if (frame == 1) verifyArt();
                 if (frame == 60) capture("01-menu");
-                if (frame == 65) click(800, 440);
+                if (frame == 65) click(800, 455);
                 if (frame == 140) capture("02-game-mode");
                 if (frame == 145) click(1100, 350);
                 if (frame == 195) {
@@ -80,11 +81,11 @@ public final class RogueRenderSmoke {
                 }
                 if (frame == 370) capture("09-defeat");
                 if (frame == 375) click(800, 277);
-                if (frame == 430) { require(getScreen() instanceof MenuHubScreen, "Return to menu"); click(800, 440); }
-                if (frame == 490) capture("09-level-select");
-                if (frame == 495) click(480, 350);
-                if (frame == 550) { require(getScreen() instanceof TutorialBattleScreen, "Level Select launches training"); capture("10-training"); }
-                if (frame == 555) setScreen(new MenuHubScreen(this));
+                if (frame == 430) { require(getScreen() instanceof MenuHubScreen, "Return to menu"); click(800, 455); }
+                if (frame == 490) capture("09-game-mode");
+                if (frame == 510) click(480, 350);
+                if (frame == 565) { require(getScreen() instanceof TutorialBattleScreen, "Game Mode launches training"); capture("10-training"); }
+                if (frame == 570) setScreen(new MenuHubScreen(this));
                 if (frame == 575) { System.out.println("RENDER_SMOKE_OK"); Gdx.app.exit(); }
                 getScreen().render(1f / 60);
                 if (pendingCapture != null) { saveFrame(pendingCapture); pendingCapture = null; }

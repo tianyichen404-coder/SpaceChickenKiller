@@ -7,7 +7,16 @@ import com.badlogic.gdx.Preferences;
 /** Persistent game-wide settings. UI pages only edit this state; future gameplay may read it directly. */
 public class GameSettings {
     public static final int FPS_UNLIMITED = 0;
-    private static final int WINDOW_WIDTH = 1600, WINDOW_HEIGHT = 900;
+    /** Leave room for window chrome and the desktop taskbar on laptop displays. */
+    public static int windowWidth(int width, int height) {
+        int maxHeight = Math.max(1, height - 100);
+        return Math.max(16, Math.min(1600, Math.min(width - 48, maxHeight * 16 / 9)) / 16 * 16);
+    }
+    private boolean restoreWindow() {
+        com.badlogic.gdx.Graphics.DisplayMode mode = Gdx.graphics.getDisplayMode();
+        int width = windowWidth(mode.width, mode.height);
+        return Gdx.graphics.setWindowedMode(width, width * 9 / 16);
+    }
 
     public enum KeyBinding { MOVE_UP, MOVE_DOWN, MOVE_LEFT, MOVE_RIGHT, SHOOT, ABILITY, PAUSE }
     public enum ScreenShake { OFF, LOW, HIGH }
@@ -61,7 +70,7 @@ public class GameSettings {
     public boolean isCameraLockEnabled() { return cameraLock; } public void setCameraLockEnabled(boolean value) { cameraLock = value; save(); }
     public boolean isFullscreen() { return fullscreen; }
     public boolean setFullscreen(boolean value) {
-        boolean applied = value ? Gdx.graphics.setFullscreenMode(Gdx.graphics.getDisplayMode()) : Gdx.graphics.setWindowedMode(WINDOW_WIDTH, WINDOW_HEIGHT);
+        boolean applied = value ? Gdx.graphics.setFullscreenMode(Gdx.graphics.getDisplayMode()) : restoreWindow();
         if (applied) { fullscreen = value; save(); }
         return applied;
     }
@@ -73,7 +82,7 @@ public class GameSettings {
         keyBindings[KeyBinding.MOVE_LEFT.ordinal()] = Input.Keys.A; keyBindings[KeyBinding.MOVE_RIGHT.ordinal()] = Input.Keys.D;
         keyBindings[KeyBinding.SHOOT.ordinal()] = Input.Keys.SPACE; keyBindings[KeyBinding.ABILITY.ordinal()] = Input.Keys.SHIFT_LEFT; keyBindings[KeyBinding.PAUSE.ordinal()] = Input.Keys.ESCAPE;
         screenShake = ScreenShake.LOW; damageFlash = true; autoFire = true; damageNumbers = true; cameraLock = true; fpsLimit = 120;
-        Gdx.graphics.setForegroundFPS(fpsLimit); if (fullscreen) Gdx.graphics.setWindowedMode(WINDOW_WIDTH, WINDOW_HEIGHT); fullscreen = false; save();
+        Gdx.graphics.setForegroundFPS(fpsLimit); if (fullscreen) restoreWindow(); fullscreen = false; save();
     }
     private int clamp(int value) { return Math.max(0, Math.min(100, value)); }
     private void save() {

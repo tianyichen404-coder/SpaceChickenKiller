@@ -23,6 +23,8 @@ final class NormalLevelArt implements Disposable {
         * NormalCharacterArt.CRIMSON_ROCKET_SOURCE_WIDTH / NormalCharacterArt.CRIMSON_ROCKET_SOURCE_HEIGHT;
     private TextureRegion background, mirroredBackground, defenseLine, fullHeart, emptyHeart;
     private final NormalDefenseLineVisual defenseLineVisual;
+    private SectorWorld world;
+    private final int sector;
     private TextureRegion crimsonRocket, crimsonMuzzleFlash;
     private Animation<TextureRegion> idleAnimation, leftAnimation, rightAnimation, shootAnimation, hitAnimation, destroyAnimation;
     private TankArt tankArt;
@@ -30,6 +32,8 @@ final class NormalLevelArt implements Disposable {
 
     NormalLevelArt(NormalLevelDefinition definition, NormalCharacter character) {
         try {
+            sector = definition.sector;
+            world = new SectorWorld(sector);
             defenseLineVisual = definition.defenseLineVisual;
             NormalCharacterArt playerArt = NormalCharacterArt.forCharacter(character);
             idleAnimation = pixelAnimation(playerArt.idlePath, NormalCharacterArt.IDLE_FRAME_DURATION,
@@ -89,10 +93,13 @@ final class NormalLevelArt implements Disposable {
         float scroll = elapsed * 28;
         int tile = (int)Math.floor(scroll / height);
         float offset = scroll - tile * height;
-        batch.setColor(.40f, .46f, .60f, 1);
+        batch.setColor(world.nebula);
         // Alternating vertical reflections share identical edge pixels, avoiding a hard tile seam.
         for (int i = 0; i < 2; i++) batch.draw(((tile + i) & 1) == 0 ? background : mirroredBackground,
             0, i * height - offset, 1600, height);
+        batch.setColor(.66f, .68f, .78f, .52f);
+        float y = 920 - (elapsed * 11 + 460) % 1560;
+        batch.draw(world.texture, sector % 2 == 0 ? -245 : 1005, Math.round(y), 840, 560);
         batch.setColor(Color.WHITE);
     }
     /** Battlefield layer only: the top-edge beam shares the breach threshold used by gameplay. */
@@ -131,6 +138,8 @@ final class NormalLevelArt implements Disposable {
     float destroyDuration() { return destroyAnimation.getAnimationDuration(); }
     void enemy(SpriteBatch batch, NormalEnemy enemy, boolean damageFlash) {
         batch.setColor(1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, damageFlash && enemy.hitFlash > 0 ? .5f : 1, 1);
+        if (enemy.kind == NormalEnemy.Kind.BOSS && sector > 1 && (!damageFlash || enemy.hitFlash <= 0))
+            batch.setColor(world.accent);
         if (enemy.tankShield != null) { batch.setColor(Color.WHITE); tankArt.draw(batch, enemy.x, enemy.y, enemy.size, enemy.tankShield, enemy.age); }
         else exhaust[enemy.kind.ordinal()].draw(batch, enemy.x, enemy.y, enemy.size, 180f, enemy.age, enemy.entryX * .037f);
         batch.setColor(Color.WHITE);
@@ -160,6 +169,6 @@ final class NormalLevelArt implements Disposable {
         for (int i = 0; i < maxHp; i++) batch.draw(i < hp ? fullHeart : emptyHeart,
             HUD_HEART_X + i * HUD_HEART_SPACING, HUD_HEART_Y, HUD_HEART_SIZE, HUD_HEART_SIZE);
     }
-    @Override public void dispose() {
+    @Override public void dispose() { if (world != null) world.dispose();
         if (tankArt != null) tankArt.dispose(); for (Texture texture : textures) texture.dispose(); textures.clear(); }
 }

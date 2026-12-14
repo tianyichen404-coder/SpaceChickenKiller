@@ -1,0 +1,30 @@
+SPACE CHICKEN KILLER   //   STARFALL
+Windows x64 playtest, 0.6.0
+
+Extract the full ZIP. Keep app/ and runtime/ beside SpaceChickenKiller.exe.
+Start the EXE. No separate Java installation, administrator access or Steam client needed.
+
+FIRST FLIGHT
+Game Mode > Training teaches Pixel. Use Character to change ships.
+Start Game opens the five-sector campaign. Click a planet, or use Left / Right
+and Enter. Tab changes the difficulty. After a clear, select that planet
+and press B for its boss duel. Duels have independent records.
+
+Move: WASD. Ability: Left Shift. Pause: Escape. Fire: automatic by default;
+hold Space if you turn it off. Bindings and audiovisual options are in Settings.
+Pixel banks instead of firing while moving sideways: line up and release.
+Crimson homes in on nearby enemies. Stop every ship above the defense line.
+Leave striped lanes and marked circles before the gold meter fills.
+Story allows two breaches per sector. Standard and Ace allow none.
+1 star: clear. 2: at most two hits. 3: no hits. A saved breach caps the award at 1.
+At results: Enter continues, R retries, Escape returns to the chart.
+
+Game Mode > Roguelike Expedition is a separate free-aim survival flight.
+Aim with the mouse, collect XP, choose upgrades and face the commander.
+
+SAVES
+Campaign progress and settings are local to this Windows account.
+No Steam Cloud or online account is required. Keep your saves when updating:
+extract a new version into a separate folder. Never mix app/runtime versions.
+This is a pre-release build. For bug reports include the sector, ship, difficulty,
+what happened and a screenshot if possible.

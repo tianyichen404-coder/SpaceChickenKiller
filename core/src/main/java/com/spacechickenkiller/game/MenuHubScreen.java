@@ -78,6 +78,7 @@ public class MenuHubScreen implements Screen {
         stage.addActor(fadeOverlay);
         stage.addListener(new InputListener() { @Override public boolean keyDown(InputEvent event, int keycode) {
             if (transitioning) return true;
+            if (currentPage == levelSelectPage && levelSelectPage.handle(keycode)) return true;
             if (currentPage == settingsPage && settingsPage.handleKeyDown(keycode)) return true;
             if (keycode == Input.Keys.ESCAPE && currentPage != mainPage) { showMainMenu(); return true; }
             return false;
@@ -124,13 +125,16 @@ public class MenuHubScreen implements Screen {
     }
     public void showLevelSelect() { showSubmenu(levelSelectPage); }
     /** A separate entry point for Normal's authored level flow. */
-    public void launchNormalLevel() {
-        if (transitioning) return;
+    public void launchNormalLevel() { launchNormalLevel(1, false); }
+    CampaignProgress campaign() { return game.campaign(); }
+    void playClick() { game.getAudio().playUiClick(); }
+    void launchNormalLevel(int sector, boolean duel) {
+        if (transitioning || !campaign().unlocked(sector) || (duel && sector > campaign().cleared())) return;
         transitioning = true;
         currentPage.setTouchable(Touchable.disabled);
         fadeOverlay.clearActions(); fadeOverlay.getColor().a = 0f; fadeOverlay.setVisible(true);
         fadeOverlay.addAction(Actions.sequence(Actions.fadeIn(.7f, Interpolation.fade),
-            Actions.run(() -> Gdx.app.postRunnable(() -> game.setScreen(new NormalLevelScreen(game))))));
+            Actions.run(() -> Gdx.app.postRunnable(() -> game.setScreen(new NormalLevelScreen(game, Campaign.level(sector), duel))))));
     }
     /** Return from Normal directly to Level Select without exposing nonexistent future levels. */
     public static MenuHubScreen atLevelSelect(Main game) {
@@ -241,14 +245,14 @@ public class MenuHubScreen implements Screen {
     @Override public void pause() { game.getAudio().pauseMenuMusic(); }
     @Override public void resume() { game.getAudio().startMenuMusic(); }
     @Override public void hide() { game.getAudio().stopMenuMusic(); if (Gdx.input.getInputProcessor() == stage) Gdx.input.setInputProcessor(null); }
-    @Override public void dispose() { stage.dispose(); characterFlyby.dispose(); background.dispose(); pixel.dispose(); if(logo!=null)logo.dispose(); pageTitleFont.dispose(); pageButtonFont.dispose(); hudLargeFont.dispose(); hudMediumFont.dispose(); hudSmallFont.dispose(); hudVersionFont.dispose(); dispose(backNormal); dispose(backHover); dispose(backPressed); mainPage.disposePage(); characterPage.disposePage(); encyclopediaPage.disposePage(); settingsPage.disposePage(); }
+    @Override public void dispose() { stage.dispose(); characterFlyby.dispose(); background.dispose(); pixel.dispose(); if(logo!=null)logo.dispose(); pageTitleFont.dispose(); pageButtonFont.dispose(); hudLargeFont.dispose(); hudMediumFont.dispose(); hudSmallFont.dispose(); hudVersionFont.dispose(); dispose(backNormal); dispose(backHover); dispose(backPressed); levelSelectPage.disposePage(); mainPage.disposePage(); characterPage.disposePage(); encyclopediaPage.disposePage(); settingsPage.disposePage(); }
     private void dispose(Texture t) { if(t != null) t.dispose(); }
     private Texture texture(String path) { FileHandle f=Gdx.files.internal(path); return f.exists()?new Texture(f):null; }
     private Texture pixel() { Pixmap p=new Pixmap(1,1,Pixmap.Format.RGBA8888); p.setColor(Color.WHITE); p.fill(); Texture t=new Texture(p); p.dispose(); t.setFilter(Texture.TextureFilter.Nearest, Texture.TextureFilter.Nearest); return t; }
     private Texture loadBackground() { FileHandle f=Gdx.files.internal("ui/main_menu_background.png"); if(f.exists()) return new Texture(f); Pixmap p=new Pixmap((int)WIDTH,(int)HEIGHT,Pixmap.Format.RGBA8888); p.setColor(0.005f,0.02f,0.08f,1); p.fill(); Texture t=new Texture(p); p.dispose(); return t; }
     private void buildFixedLayers() {
         FileHandle f=Gdx.files.internal("ui/logo.png"); if(f.exists()){ logo=new Texture(f); Image i=new Image(logo); i.setBounds(460,645,680,210); i.setTouchable(Touchable.disabled); logoLayer.addActor(i); }
-        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addRightHud("v0.5.1",1560,34,hudVersionFont);
+        addHud("GALACTIC DEFENSE COMMAND  ///",40,852,hudLargeFont); addHud("FIGHT.\nSURVIVE.\nNO MORE CHICKENS.",56,790,hudSmallFont); addHud("HUMANITY COUNTS\nON YOU",1334,820,hudMediumFont); addHud("GOOD PILOTS  //  MAKE A BRIGHTER GALAXY",52,55,hudSmallFont); addRightHud("v0.6.0  /  PLAYTEST",1560,34,hudVersionFont);
     }
     private void addHud(String text,float x,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.setPosition(x,y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }
     private void addRightHud(String text,float right,float y,BitmapFont font){ Label q=new Label(text,new Label.LabelStyle(font,new Color(.38f,.74f,1f,.9f)));q.pack();q.setPosition(right-q.getWidth(),y);q.setTouchable(Touchable.disabled);cornerHudLayer.addActor(q); }

@@ -53,6 +53,7 @@ audio/sfx/hatchling_explosion.wav
 audio/sfx/nova_burst.wav
 audio/sfx/pixel_shoot.wav
 audio/sfx/player_ship_explosion.wav
+audio/sfx/sector_clear.wav
 audio/sfx/ui_click.wav
 audio/sfx/ui_hover.wav
 audio/sfx/xp_pickup.wav

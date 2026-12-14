@@ -53,6 +53,11 @@ public final class NormalLevelController implements PickupEffectTarget {
     public enum LossReason { NONE, PLAYER_DESTROYED, DEFENSE_BREACHED }
     public final NormalLevelDefinition level;
     public final NormalCharacter character;
+    final Campaign.Difficulty difficulty;
+    final boolean duel;
+    final SectorAttack hazard = new SectorAttack();
+    int hits, breaches;
+    private float hazardDelay = 4.5f;
     final List<TankDeath> tankDeaths = new ArrayList<>();
     public final List<NormalEnemy> enemies = new ArrayList<>();
     public final List<NormalProjectile> projectiles = new ArrayList<>();
@@ -86,6 +91,13 @@ public final class NormalLevelController implements PickupEffectTarget {
         this(level, character, new Random());
     }
     NormalLevelController(NormalLevelDefinition level, NormalCharacter character, Random pickupRandom) {
+        this(level, character, pickupRandom, Campaign.Difficulty.STANDARD, false);
+    }
+    NormalLevelController(NormalLevelDefinition level, NormalCharacter character, Random pickupRandom,
+                          Campaign.Difficulty difficulty, boolean duel) {
+        this.difficulty = difficulty;
+        this.duel = duel;
+        bossWarningPending = duel;
         this.level = level; this.character = character == null ? NormalCharacter.DEFAULT : character;
         this.pickupRandom = pickupRandom;
     }
@@ -151,7 +163,7 @@ public final class NormalLevelController implements PickupEffectTarget {
         updateAbility(dt);
         updateWaves(dt);
         for (NormalEnemy enemy : enemies) {
-            enemy.update(dt);
+            enemy.update(enemy.kind == NormalEnemy.Kind.BOSS ? dt : dt * difficulty.threatSpeed);
             if (enemy.kind == NormalEnemy.Kind.BOSS) updateBossAttack(enemy, dt);
             else if (enemy.canShoot() && enemy.fireCooldown <= 0) fireEnemy(enemy);
         }
@@ -185,7 +197,7 @@ public final class NormalLevelController implements PickupEffectTarget {
         float base = character == NormalCharacter.CRIMSON ? CRIMSON_ROCKET_FIRE_INTERVAL : DEFAULT_NORMAL_FIRE_INTERVAL;
         return pickupBuffs.normalFireInterval(base);
     }
-    float normalWeaponDamage(float base) { return pickupBuffs.normalWeaponDamage(base); }
+    float normalWeaponDamage(float base) { return pickupBuffs.normalWeaponDamage(base) * difficulty.power; }
 
     private void updateNormalWeapon(float dt) {
         if (character == NormalCharacter.CRIMSON) {
@@ -242,7 +254,12 @@ public final class NormalLevelController implements PickupEffectTarget {
         }
     }
 
-    private void spawn(NormalWave.Spawn entry) { enemies.add(new NormalEnemy(entry, level.bossHealth)); spawned++; }
+    private void spawn(NormalWave.Spawn entry) {
+        NormalEnemy enemy = new NormalEnemy(entry, level.bossHealth);
+        enemy.sector = level.sector;
+        enemies.add(enemy);
+        spawned++;
+    }
 
     private void updateAbility(float dt) {
         if (character.usesMissileStorm()) {
@@ -302,6 +319,29 @@ public final class NormalLevelController implements PickupEffectTarget {
     private float bossPatternInterval(NormalEnemy boss) { return boss.bossPhase >= 3 ? 1.05f : 2.1f; }
     private void updateBossAttack(NormalEnemy boss, float dt) {
         if (!boss.canShoot()) return;
+        if (level.sector >= 2) {
+            if (hazard.active()) {
+                hazard.remaining = Math.max(0, hazard.remaining - dt);
+                if (hazard.hits(x, y)) hurtPlayer();
+                if (!hazard.active()) {
+                    boss.bossGateActive = false;
+                    hazardDelay = 6.8f - .45f * boss.bossPhase;
+                    boss.bossAttackTimer = .65f;
+                }
+                return;
+            }
+            if (boss.bossTransitionTimer > 0) {
+                boss.bossTransitionTimer -= dt;
+                if (boss.bossTransitionTimer <= 0) startSectorAttack(boss);
+                return;
+            }
+            hazardDelay -= dt * difficulty.threatSpeed;
+            if (hazardDelay <= 0 && boss.bossAttack == NormalEnemy.BossAttack.NONE
+                    && boss.bossSecondaryAttack == NormalEnemy.BossAttack.NONE) {
+                startSectorAttack(boss);
+                return;
+            }
+        }
         if (boss.bossTransitionTimer > 0f) {
             boss.bossTransitionTimer -= dt;
             if (boss.bossTransitionTimer <= 0f) startBossTargetLockAttack(boss);
@@ -330,6 +370,11 @@ public final class NormalLevelController implements PickupEffectTarget {
             if (boss.bossPhase == 4) startBossCombo(boss);
             else startBossAttack(boss, nextBossAttack(boss));
         }
+    }
+    private void startSectorAttack(NormalEnemy boss) {
+        hazard.start(level.sector, boss.bossPhase, x, y, difficulty.threatSpeed);
+        // The marked route must be usable even if a previous volley filled the gap.
+        pickupClearHostileProjectiles();
     }
     private void startBossTargetLockAttack(NormalEnemy boss) {
         bossTargetLockAttack.start(boss.x, boss.y, x, y);
@@ -571,6 +616,7 @@ public final class NormalLevelController implements PickupEffectTarget {
         float nextHealth = boss.hp - damage;
         float gate = bossGateForPhase(boss);
         if (gate > 0f && nextHealth <= gate) {
+            hazard.remaining = 0;
             boss.hp = gate;
             boss.bossGateFloor = gate;
             boss.bossGateActive = true;
@@ -588,7 +634,7 @@ public final class NormalLevelController implements PickupEffectTarget {
         for (Iterator<NormalProjectile> it = projectiles.iterator(); it.hasNext();) {
             NormalProjectile p = it.next();
             if (p.crimsonRocket()) { homeRocket(p, dt); emitRocketSmoke(p, dt); }
-            p.update(dt);
+            p.update(p.hostile ? dt * difficulty.threatSpeed : dt);
             if (p.hostile) {
                 if (overlap(p.x, p.y, p.radius, x, y, PLAYER_RADIUS)) { hurtPlayer(); p.life = 0; }
             } else {
@@ -687,6 +733,11 @@ public final class NormalLevelController implements PickupEffectTarget {
                 }
                 it.remove();
             } else if (enemy.breachedDefenseLine()) {
+                if (++breaches <= difficulty.saves) {
+                    effects.add(new Effect(enemy.x, enemy.y, enemy.radius));
+                    it.remove();
+                    continue;
+                }
                 lose(LossReason.DEFENSE_BREACHED);
                 projectiles.clear();
                 rocketSmoke.clear();
@@ -698,6 +749,7 @@ public final class NormalLevelController implements PickupEffectTarget {
             } else if (enemy.escaped()) { escaped++; it.remove(); }
         }
         if (bossDefeated) {
+            hazard.remaining = 0;
             state = State.COMPLETE;
             projectiles.clear();
             rocketSmoke.clear();
@@ -712,7 +764,7 @@ public final class NormalLevelController implements PickupEffectTarget {
     private boolean hurtPlayer() {
         if (invulnerable > 0 || state != State.PLAYING) return false;
         if (pickupBuffs.blockHit()) return false;
-        hp--; invulnerable = 1.2f;
+        hits++; hp--; invulnerable = difficulty == Campaign.Difficulty.STORY ? 2f : 1.2f;
         if (hp <= 0) lose(LossReason.PLAYER_DESTROYED);
         return true;
     }
@@ -730,7 +782,7 @@ public final class NormalLevelController implements PickupEffectTarget {
             }
         }
     }
-    private void lose(LossReason reason) { state = State.LOST; lossReason = reason; }
+    private void lose(LossReason reason) { hazard.remaining = 0; state = State.LOST; lossReason = reason; }
     private void updatePickups(float dt) {
         for (Iterator<CombatPickup> it = pickups.iterator(); it.hasNext();) {
             CombatPickup pickup = it.next(); pickup.y -= 65f * dt; pickup.age += dt;
@@ -772,7 +824,7 @@ public final class NormalLevelController implements PickupEffectTarget {
     public NormalEnemy boss() { for (NormalEnemy e : enemies) if (e.kind == NormalEnemy.Kind.BOSS) return e; return null; }
     public String encounterName() { return bossSpawned ? level.bossName : waveIndex < 0 ? "GET READY" : level.waves.get(waveIndex).name; }
     public String nextEncounter() { return waveIndex + 1 < level.waves.size() ? "WAVE " + (waveIndex + 2) : "BOSS INCOMING"; }
-    public boolean betweenWaves() { return !bossSpawned && enemies.isEmpty() && (waveIndex < 0 || nextSpawn == level.waves.get(waveIndex).spawns.size()); }
+    public boolean betweenWaves() { return !duel && !bossSpawned && enemies.isEmpty() && (waveIndex < 0 || nextSpawn == level.waves.get(waveIndex).spawns.size()); }
     private static boolean overlap(float ax, float ay, float ar, float bx, float by, float br) {
         float dx = ax - bx, dy = ay - by; return dx * dx + dy * dy <= (ar + br) * (ar + br);
     }

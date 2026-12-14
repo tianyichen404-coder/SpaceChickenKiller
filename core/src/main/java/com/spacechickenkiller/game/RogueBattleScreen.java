@@ -169,7 +169,8 @@ public final class RogueBattleScreen extends ScreenAdapter {
         game.getAudio().playHatchlingExplosions(run.hatchlingExplosionEvents - observedHatchlingExplosionEvents);
         observedHatchlingExplosionEvents = run.hatchlingExplosionEvents;
         previousState = run.state;
-        if (bossWarning.isActive()) {
+        if (bossWarning.isActive()) game.getAudio().setWarningPaused(run.state != RogueRun.State.PLAYING);
+        if (bossWarning.isActive() && run.state == RogueRun.State.PLAYING) {
             game.getAudio().updateBossWarningVolume();
             if (bossWarning.update(delta)) {
                 game.getAudio().stopBossWarning();

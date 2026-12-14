@@ -37,7 +37,7 @@ import com.badlogic.gdx.utils.viewport.FitViewport;
 public class TutorialBattleScreen implements Screen {
     public static final float WIDTH = RoguelikeWorld.VIEW_WIDTH, HEIGHT = RoguelikeWorld.VIEW_HEIGHT;
     /** TEST BUILD ONLY — F8 skips/fast-forwards the current Training tutorial step. Disable before release. */
-    private static final boolean DEBUG_TUTORIAL_SKIP = true;
+    private static final boolean DEBUG_TUTORIAL_SKIP = Boolean.getBoolean("sck.debugTraining");
     public static final float WORLD_WIDTH = RogueRun.ARENA_W, WORLD_HEIGHT = RogueRun.ARENA_H;
     private static final float PLAYER_RADIUS = 28f;
     /** Training shares Roguelike's aim-rotated DEFAULT wing hardpoints. */
@@ -1114,7 +1114,10 @@ public class TutorialBattleScreen implements Screen {
     private Texture pixel() { Pixmap map = new Pixmap(1, 1, Pixmap.Format.RGBA8888); map.setColor(Color.WHITE); map.fill(); Texture texture = new Texture(map); map.dispose(); return texture; }
     private BitmapFont font(String path, int size) { com.badlogic.gdx.files.FileHandle file = Gdx.files.internal(path); if (!file.exists()) return new BitmapFont(); FreeTypeFontGenerator generator = new FreeTypeFontGenerator(file); try { FreeTypeFontParameter parameter = new FreeTypeFontParameter(); parameter.size = size; parameter.minFilter = Texture.TextureFilter.Linear; parameter.magFilter = Texture.TextureFilter.Linear; return generator.generateFont(parameter); } finally { generator.dispose(); } }
     @Override public void resize(int width, int height) { worldViewport.update(width, height, false); hudStage.getViewport().update(width, height, true); pauseStage.getViewport().update(width, height, true); }
-    @Override public void pause() { } @Override public void resume() { }
+    @Override public void pause() {
+        if (!paused && !returningToMenu && !restarting && !trainingCompleteOverlay.isActive()) pauseBattle();
+    }
+    @Override public void resume() { }
     @Override public void hide() { if (Gdx.input.getInputProcessor() == input) Gdx.input.setInputProcessor(null); }
     @Override public void dispose() { hudStage.dispose(); pauseStage.dispose(); dangerVignette.dispose(); projectileArt.dispose(); pickupArt.dispose(); shapes.dispose(); shipBatch.dispose(); trainingArt.dispose(); pixel.dispose(); heartFull.dispose(); heartEmpty.dispose(); hudFont.dispose(); hudSmallFont.dispose(); upgradeSmallFont.dispose(); upgradeNormalFont.dispose(); upgradeTitleFont.dispose(); }
     private class HeartHud extends Actor {

@@ -19,6 +19,7 @@ public final class NormalEnemy implements NormalRocketTarget {
     public final AssaultMotion assaultMotion;
     public float x, y, hp, age, fireCooldown = 1.2f, hitFlash;
     public int volleys;
+    int sector;
     public AssaultState assaultState = AssaultState.ENTRY;
     public int bossPhase = 1, bossAttackIndex, bossAttackStep, bossSecondaryAttackStep;
     public float bossGateFloor, bossTransitionTimer, bossAttackTimer = 1.2f, bossSecondaryAttackTimer;
@@ -50,6 +51,19 @@ public final class NormalEnemy implements NormalRocketTarget {
                 float t = age - enterTime;
                 x = entryX + (float)Math.sin(t * .62f) * 460;
                 y = 705 + (float)Math.sin(t * .9f) * 22;
+                if (sector == 2) {
+                    x = entryX + 490 * (float)Math.sin(t * .68);
+                    y -= 82 * (float)Math.pow(Math.sin(t * .68), 2);
+                } else if (sector == 3) {
+                    x = entryX + 440 * (float)Math.sin(t * .48);
+                    y += 63 * (float)Math.sin(t * .96);
+                } else if (sector == 4) {
+                    x = entryX + 400 * (float)Math.sin(t * .55) + 82 * (float)Math.sin(t * 1.6);
+                    y -= 85 * (float)Math.pow(Math.sin(t * .75), 2);
+                } else if (sector == 5) {
+                    x = entryX + (float)Math.tanh(1.6 * Math.sin(.47 * t)) * 475;
+                    y -= 120 * (float)Math.pow(Math.sin(t * .94), 4);
+                }
             }
         } else if (path == Path.ASSAULT) {
             float entryTime = (entryY - combatY) / assaultEntrySpeed;

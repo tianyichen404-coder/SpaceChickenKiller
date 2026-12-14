@@ -10,9 +10,15 @@ import com.badlogic.gdx.graphics.PixmapIO;
 
 /** Real LWJGL window/input/navigation checks using the packaged JAR, without loose assets. */
 public final class NormalRenderSmoke {
+    static String tempDirectory() {
+        try { return java.nio.file.Files.createTempDirectory("sck-smoke-").toString() + java.io.File.separator; }
+        catch (java.io.IOException ex) { throw new IllegalStateException(ex); }
+    }
     public static void main(String[] args) {
         Lwjgl3ApplicationConfiguration config = new Lwjgl3ApplicationConfiguration();
         config.setTitle("Normal Level - render check"); config.setWindowedMode(1600, 900);
+        String prefDir = tempDirectory();
+        config.setPreferencesConfig(prefDir, com.badlogic.gdx.Files.FileType.Absolute);
         config.disableAudio(true); config.setForegroundFPS(60);
         new Lwjgl3Application(new Main() {
             int frame; NormalLevelScreen normal; float startX, startY, pausedTime; String capture;
@@ -21,7 +27,7 @@ public final class NormalRenderSmoke {
                 if (frame == 60) capture = "normal-01-main-menu";
                 if (frame == 65) click(800, 600);
                 if (frame == 140) { require(getScreen() instanceof MenuHubScreen, "Start Game opens Level Select"); capture = "normal-02-level-select"; }
-                if (frame == 145) click(1100, 350);
+                if (frame == 145) click(235, 350);
                 if (frame == 205) {
                     require(getScreen() instanceof NormalLevelScreen, "Level 1 opens independent Normal screen");
                     normal = (NormalLevelScreen)getScreen(); normal.controller.invulnerable = 1000;
@@ -82,21 +88,27 @@ public final class NormalRenderSmoke {
                     NormalEnemy boss = normal.controller.boss();
                     // Phase gates are covered by NormalLevelTest; this render smoke needs only the
                     // final completion presentation without waiting through every full boss phase.
-                    boss.hp = 1;
+                    boss.bossPhase = 4; boss.bossGateActive = false; boss.hp = 1;
                     normal.controller.projectiles.add(new NormalProjectile(boss.x, boss.y, 0, 0, 1, false, false));
                     normal.controller.update(1f / 60, 0, 0, false);
                     require(normal.controller.state == NormalLevelController.State.COMPLETE, "Real boss hit causes LEVEL COMPLETE");
                 }
                 if (frame == 480) capture = "normal-08-complete";
                 if (frame == 490) click(800, 406);
-                if (frame == 540) { require(getScreen() instanceof MenuHubScreen, "Continue returns to Level Select"); click(480, 350); }
-                if (frame == 600) { require(getScreen() instanceof TutorialBattleScreen, "Training entry still launches original tutorial"); capture = "normal-09-training"; }
-                if (frame == 610) setScreen(new MenuHubScreen(this));
-                if (frame == 665) click(800, 440);
-                if (frame == 740) click(800, 350);
-                if (frame == 800) { require(getScreen() instanceof RogueBattleScreen, "Game Mode still launches original expedition"); capture = "normal-10-expedition"; }
-                if (frame == 805) setScreen(MenuHubScreen.atLevelSelect(this));
-                if (frame == 855) click(1100, 350);
+                if (frame == 540) { require(getScreen() instanceof MenuHubScreen, "Continue returns to Level Select"); require(campaign().cleared() == 1 && campaign().best(1, false) > 0, "mission saved");
+                    key(Input.Keys.ESCAPE, true);
+                }
+                if (frame == 580) click(800, 455);
+                if (frame == 655) click(480, 350);
+                if (frame == 710) { require(getScreen() instanceof TutorialBattleScreen, "Training opens"); capture = "normal-09-training"; }
+                if (frame == 715) {
+                    setScreen(new MenuHubScreen(this));
+                    ((MenuHubScreen)getScreen()).showGameMode();
+                }
+                if (frame == 790) click(1100, 350);
+                if (frame == 840) { require(getScreen() instanceof RogueBattleScreen, "Expedition opens"); capture = "normal-10-expedition"; }
+                if (frame == 845) setScreen(MenuHubScreen.atLevelSelect(this));
+                if (frame == 855) click(235, 350);
                 if (frame == 915) {
                     require(getScreen() instanceof NormalLevelScreen, "Return navigation can launch Level 1 again");
                     normal = (NormalLevelScreen)getScreen();
@@ -112,10 +124,56 @@ public final class NormalRenderSmoke {
                     require(getScreen() instanceof NormalLevelScreen && getScreen() != normal, "Retry replaces and disposes screen");
                     normal = (NormalLevelScreen)getScreen(); require(normal.controller.hp == 5 && normal.controller.kills == 0, "Retry resets level"); key(Input.Keys.ESCAPE, true);
                 }
-                if (frame == 1020) click(800, 308);
+                if (frame == 1020) click(800, 238);
                 if (frame == 1070) { require(getScreen() instanceof MenuHubScreen, "Pause return opens Level Select"); key(Input.Keys.ESCAPE, true); }
                 if (frame == 1135) { capture = "normal-12-return-main"; }
-                if (frame == 1140) { System.out.println("NORMAL_RENDER_SMOKE_OK"); Gdx.app.exit(); }
+                if (frame == 1140) {
+                    setScreen(MenuHubScreen.atLevelSelect(this));
+                    click(520, 350);
+                }
+                if (frame == 1190) {
+                    normal = (NormalLevelScreen)getScreen();
+                    require(normal.controller.level.sector == 2, "unlocked sector 2");
+                    for (int sector=2; sector<=5; sector++) {
+                        if (sector > 2) setScreen(new NormalLevelScreen(this, Campaign.level(sector)));
+                        normal = (NormalLevelScreen)getScreen();
+                        NormalLevelController c = normal.controller;
+                        c.invulnerable = 999;
+                        for (int n = 0; n < 3000 && !c.isBossWarningPending(); n++) {
+                            for (NormalEnemy e : c.enemies) e.hp = 0;
+                            c.update(.05f, 0, 0, false, false);
+                        }
+                        require(c.isBossWarningPending(), "boss handoff");
+                        normal.render(.1f);
+                        key(Input.Keys.ESCAPE, true);
+                        normal.render(4f);
+                        require(c.isBossWarningPending() && c.boss() == null, "paused warning");
+                        key(Input.Keys.ESCAPE, true);
+                        normal.render(3.1f);
+                        for (int n=0; n<300 && !c.hazard.active(); n++) c.update(.05f, 0, 0, false, false);
+                        require(c.hazard.active(), "sector telegraph");
+                        normal.render(.2f); save("sector-" + sector);
+                        c.boss().hp = 0;
+                        normal.render(.05f);
+                        require(campaign().cleared() == sector, "completion recorded");
+                        save("clear-" + sector);
+                    }
+                    setScreen(MenuHubScreen.atLevelSelect(this));
+                    capture = "campaign-cleared";
+                }
+                if (frame == 1195) { key(Input.Keys.LEFT, true); key(Input.Keys.B, true); }
+                if (frame == 1250) {
+                    normal = (NormalLevelScreen)getScreen();
+                    require(normal.controller.duel && normal.controller.level.sector == 4, "keyboard duel");
+                    normal.render(3.5f);
+                    normal.controller.boss().hp = 0;
+                    normal.render(.1f);
+                    CampaignProgress reloaded = new CampaignProgress(new com.badlogic.gdx.backends.lwjgl3.Lwjgl3Preferences(
+                        Gdx.files.absolute(prefDir + "space-chicken-killer-campaign")));
+                    require(reloaded.cleared() == 5 && reloaded.best(4, true) > 0 && reloaded.best(4, false) > reloaded.best(4, true),
+                        "separate duel records on disk");
+                    System.out.println("NORMAL_RENDER_SMOKE_OK"); Gdx.app.exit();
+                }
                 getScreen().render(1f / 60);
                 if (capture != null) { save(capture); capture = null; }
             }
