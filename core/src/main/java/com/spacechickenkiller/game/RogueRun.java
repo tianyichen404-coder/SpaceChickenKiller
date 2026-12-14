@@ -170,7 +170,7 @@ public final class RogueRun implements PickupEffectTarget {
         if(rank(Upgrade.HOMING_MISSILE)>0&&homingMissileCooldown<=0&&nearestVisibleEnemy(cx,cy,vw,vh,zoom)!=null){Shot s=addShot(angle,false,x,y,700,damage()*1.4f,2);s.type=ProjectileType.ROGUE_HOMING_MISSILE;s.homing=true;s.life=4;homingMissileCooldown=4;}
         if(rank(Upgrade.WINGMAN_DRONE)>0&&droneCooldown<=0&&nearestVisibleEnemy(cx,cy,vw,vh,zoom)!=null){float da=elapsed*1.7f;Shot s=addShot(da,false,x+(float)Math.cos(da)*58,y+(float)Math.sin(da)*58,900,damage()*.5f,1);s.homing=true;s.life=2.5f;droneCooldown=.65f;}
         if(!bossSpawned&&elapsed>=BOSS_TIME){bossSpawned=true;bossWarningPending=true;spawn(Kind.BOSS);} spawnCooldown-=dt*ordinarySpawnRateMultiplier();if(spawnCooldown<=0&&enemies.size()<65){int n=bossSpawned?1:1+sector()/2;for(int i=0;i<n;i++){int roll=random.nextInt(100);spawn(elapsed>100&&roll<18?Kind.TANK:elapsed>35&&roll<45?Kind.SHOOTER:Kind.CHASER);}spawnCooldown=bossSpawned?3:Math.max(.75f,1.8f-elapsed/300);}
-        updateEnemies(dt,cx,cy,vw,vh,zoom); updateBossEggs(dt); updateBossHatchlings(dt); updateBossExplosions(dt); updateShots(dt); updateRocketSmoke(dt); removeBossHatchlings(); removeDeadEnemies(); updatePickups(dt); updateEffects(dt); if(hp<=0)state=State.LOST; else checkLevelUp();
+        updateEnemies(dt,cx,cy,vw,vh,zoom); updateBossEggs(dt); updateBossHatchlings(dt); updateBossExplosions(dt); updateShots(dt); updateRocketSmoke(dt); removeBossHatchlings(); removeDeadEnemies(); if(state==State.WON)return; updatePickups(dt); updateEffects(dt); if(hp<=0)state=State.LOST; else checkLevelUp();
     }
     private boolean fireNormalVolley(){
         if(character==NormalCharacter.CRIMSON)return fireCrimsonRocketVolley();

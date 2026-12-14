@@ -106,7 +106,9 @@ final class CharacterRoster extends Actor {
     }
     private void selectAt(float x, float y) {
         int index = indexAt(x, y);
-        if (index >= 0 && slots[index].character != null) hub.selectNormalCharacter(slots[index].character);
+        if (index < 0) return;
+        if (slots[index].character != null) hub.selectNormalCharacter(slots[index].character);
+        else hub.campaign().equip(index - 1);
     }
 
     @Override public void act(float delta) {
@@ -180,8 +182,8 @@ final class CharacterRoster extends Actor {
         void act(float delta, boolean hover) {
             float target = hover ? (character == null ? LOCKED_HOVER_SCALE : DEFAULT_HOVER_SCALE) : 1f;
             visualScale += (target - visualScale) * Math.min(1f, delta * 10f);
-            if (character == null) return;
             idleTime += delta;
+            if (character == null) return;
             if (!hover) {
                 shootTime = 0f; muzzleFlashRemaining = 0f; volleyCadence.reset(); projectiles.clear(); return;
             }
@@ -206,13 +208,27 @@ final class CharacterRoster extends Actor {
             float scale = visualScale;
             float x = cardX + (CARD_WIDTH - CARD_WIDTH * scale) / 2f, y = cardY + (CARD_HEIGHT - CARD_HEIGHT * scale) / 2f;
             float w = CARD_WIDTH * scale, h = CARD_HEIGHT * scale;
-            if (character == null) { drawLocked(batch, alpha, x, y, w, h, scale, hover); return; }
+            if (character == null) {
+                int id = java.util.Arrays.asList(slots).indexOf(this) - 1;
+                if (hub.campaign().cleared() < id) drawLocked(batch, alpha, x, y, w, h, scale, hover, id);
+                else {
+                    DriveTrail drive = DriveTrail.values()[id];
+                    boolean equipped = hub.campaign().trail() == drive;
+                    drawShell(batch, alpha, x, y, w, h, equipped ? 1 : .45f, false, hover, scale);
+                    centered(batch, hub.hudSmallFont(), "ENGINE TRAIL   /   0"+id, drive.tint, x, y+278*scale, w, alpha);
+                    drive.draw(batch, hub.pixelTexture(), x+w/2, y+345*scale, MathUtils.PI/2, 3.25f*scale, idleTime);
+                    centered(batch, hub.pageButtonFont(), drive.label, drive.tint, x, y+65*scale, w, alpha);
+                    centered(batch, hub.hudSmallFont(), equipped ? "EQUIPPED  /  CLICK TO REMOVE" : "CLICK TO EQUIP", Color.WHITE, x, y+30*scale, w, alpha);
+                }
+                return;
+            }
             boolean selected = hub.selectedNormalCharacter() == character;
             drawShell(batch, alpha, x, y, w, h, hover ? .82f : (selected ? .42f : .22f), false, hover, scale);
             boolean showingShoot = art.continuousShootOnHover && hover && art.shootAnimation != null;
             Animation<TextureRegion> animation = showingShoot ? art.shootAnimation : art.idleAnimation;
             float time = showingShoot ? shootTime : idleTime;
             batch.setColor(1f, 1f, 1f, alpha);
+            hub.campaign().trail().draw(batch, hub.pixelTexture(), x + w/2, y + 171*scale, MathUtils.PI/2, 1.46f*scale, time);
             batch.draw(animation.getKeyFrame(time), x + PREVIEW_X * scale, y + PREVIEW_Y * scale, PREVIEW_WIDTH * scale, PREVIEW_HEIGHT * scale);
             if (art.muzzleFlashRegion != null && muzzleFlashRemaining > 0f)
                 batch.draw(art.muzzleFlashRegion, x + PREVIEW_X * scale, y + PREVIEW_Y * scale,
@@ -222,11 +238,11 @@ final class CharacterRoster extends Actor {
             centered(batch, hub.pageButtonFont(), displayName, Color.WHITE, x, y + 42f * scale, w, alpha);
             if (selected) centered(batch, hub.hudSmallFont(), "SELECTED", new Color(.34f, .94f, 1f, 1f), x, y + 18f * scale, w, alpha);
         }
-        private void drawLocked(Batch batch, float alpha, float x, float y, float w, float h, float scale, boolean hover) {
+        private void drawLocked(Batch batch, float alpha, float x, float y, float w, float h, float scale, boolean hover, int id) {
             drawShell(batch, alpha, x, y, w, h, hover ? .19f : .10f, true, hover, scale);
             drawPadlock(batch, alpha, x + w / 2f, y + 172f * scale, scale, hover);
             centered(batch, hub.pageTitleFont(), "?", new Color(.62f, .82f, .88f, .74f), x, y + 124f * scale, w, alpha);
-            centered(batch, hub.pageButtonFont(), "LOCKED", new Color(.50f, .68f, .75f, .82f), x, y + 38f * scale, w, alpha);
+            centered(batch, hub.pageButtonFont(), "TRAIL  /  CLEAR LEVEL "+id, new Color(.50f, .68f, .75f, .82f), x, y + 38f * scale, w, alpha);
         }
         private void drawShell(Batch batch, float alpha, float x, float y, float w, float h, float glow, boolean locked, boolean hover, float scale) {
             batch.setColor(.012f, locked ? .035f : .095f, locked ? .075f : .19f, (locked ? .82f : .92f) * alpha); batch.draw(hub.pixelTexture(), x, y, w, h);

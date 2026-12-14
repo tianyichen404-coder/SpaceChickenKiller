@@ -12,10 +12,13 @@ final class CampaignProgress {
     private Campaign.Difficulty difficulty;
     private NormalCharacter pilot;
     private boolean saveFailed;
+    private DriveTrail trail;
 
     CampaignProgress(Preferences prefs) {
         this.prefs = prefs;
         cleared = Math.max(0, Math.min(Campaign.COUNT, prefs.getInteger("cleared", 0)));
+        int drive = prefs.getInteger("drive", 0);
+        trail = DriveTrail.values()[drive >= 0 && drive <= cleared ? drive : 0];
         try { difficulty = Campaign.Difficulty.valueOf(prefs.getString("difficulty", "STANDARD")); }
         catch (IllegalArgumentException e) { difficulty = Campaign.Difficulty.STANDARD; }
         try { pilot = NormalCharacter.valueOf(prefs.getString("pilot", "DEFAULT")); }
@@ -29,6 +32,13 @@ final class CampaignProgress {
     void cycleDifficulty() {
         difficulty = difficulty.next();
         prefs.putString("difficulty", difficulty.name());
+        flush();
+    }
+    DriveTrail trail() { return trail; }
+    void equip(int sector) {
+        if (sector < 1 || sector > cleared) return;
+        trail = trail.ordinal() == sector ? DriveTrail.STOCK : DriveTrail.values()[sector];
+        prefs.putInteger("drive", trail.ordinal());
         flush();
     }
     void choose(NormalCharacter value) {

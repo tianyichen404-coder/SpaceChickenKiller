@@ -35,7 +35,7 @@ jobs:
           python3 -m pip install --quiet pillow
           python3 tools/starfall-review.py
       - uses: actions/upload-artifact@v4
-        if: always()
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: starfall-review
           path: build/review/
@@ -64,26 +64,9 @@ jobs:
           deployment-choice: '1'
       - name: Launch the bundled executable from a different working directory
         shell: pwsh
-        run: |
-          $exe = (Resolve-Path build/windows/SpaceChickenKiller/SpaceChickenKiller.exe).Path
-          $process = Start-Process $exe -PassThru -WorkingDirectory $env:RUNNER_TEMP
-          try {
-            for ($i=0; $i -lt 60; $i++) {
-              Start-Sleep -Seconds 1
-              $process.Refresh()
-              if ($process.HasExited) { throw "Game exited with code $($process.ExitCode)" }
-              if ($process.MainWindowHandle -ne 0 -and $process.Responding) { break }
-            }
-            if (!$process.MainWindowHandle) { throw 'No game window' }
-            Start-Sleep -Seconds 5
-            $process.Refresh()
-            if ($process.HasExited -or !$process.Responding) { throw 'Window stopped responding' }
-            if (!$process.CloseMainWindow() -or !$process.WaitForExit(15000) -or $process.ExitCode -ne 0) {
-              throw 'Game did not close normally'
-            }
-            Write-Host 'WINDOWS_EXE_SMOKE_OK'
-          } finally { if (!$process.HasExited) { $process.Kill() } }
+        run: ./tools/check-starfall.ps1
       - uses: actions/upload-artifact@v4
+        if: github.event_name == 'workflow_dispatch'
         with:
           name: SpaceChickenKiller-Starfall-win64
           path: build/playtest/

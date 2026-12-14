@@ -99,13 +99,13 @@ public final class NormalRenderSmoke {
                     key(Input.Keys.ESCAPE, true);
                 }
                 if (frame == 580) click(800, 455);
-                if (frame == 655) click(480, 350);
+                if (frame == 655) click(320, 350);
                 if (frame == 710) { require(getScreen() instanceof TutorialBattleScreen, "Training opens"); capture = "normal-09-training"; }
                 if (frame == 715) {
                     setScreen(new MenuHubScreen(this));
                     ((MenuHubScreen)getScreen()).showGameMode();
                 }
-                if (frame == 790) click(1100, 350);
+                if (frame == 790) click(800, 350);
                 if (frame == 840) { require(getScreen() instanceof RogueBattleScreen, "Expedition opens"); capture = "normal-10-expedition"; }
                 if (frame == 845) setScreen(MenuHubScreen.atLevelSelect(this));
                 if (frame == 855) click(235, 350);
@@ -172,6 +172,32 @@ public final class NormalRenderSmoke {
                         Gdx.files.absolute(prefDir + "space-chicken-killer-campaign")));
                     require(reloaded.cleared() == 5 && reloaded.best(4, true) > 0 && reloaded.best(4, false) > reloaded.best(4, true),
                         "separate duel records on disk");
+                    reloaded.equip(5);
+                    require(reloaded.trail() == DriveTrail.CORONA, "final reward");
+                    reloaded.equip(5);
+                    require(reloaded.trail() == DriveTrail.STOCK, "restore stock");
+                    reloaded.cycleDifficulty();
+                    require(reloaded.best(1, false) == 0 && reloaded.unlocked(5), "difficulty records independent");
+                    setScreen(new MenuHubScreen(this));
+                    ((MenuHubScreen)getScreen()).showCharacterSelect();
+                }
+                if (frame == 1325) { capture = "hangar"; click(1200, 330); }
+                if (frame == 1330) {
+                    require(campaign().trail() == DriveTrail.AURORA, "click earned trail");
+                    setScreen(new MenuHubScreen(this));
+                    ((MenuHubScreen)getScreen()).showGameMode();
+                }
+                if (frame == 1405) click(1260, 350);
+                if (frame == 1460) {
+                    RogueRun flight = ((RogueBattleScreen)getScreen()).run;
+                    DailyFlight daily = new DailyFlight(DailyFlight.today(), getSelectedCharacter(), Gdx.app.getPreferences("space-chicken-killer-daily"));
+                    require(flight.rank(daily.gift) == 1, "daily mode launch");
+                    flight.kills = 10;
+                    flight.state = RogueRun.State.LOST;
+                }
+                if (frame == 1465) {
+                    DailyFlight daily = new DailyFlight(DailyFlight.today(), getSelectedCharacter(), Gdx.app.getPreferences("space-chicken-killer-daily"));
+                    require(daily.best() >= 500, "daily record saved");
                     System.out.println("NORMAL_RENDER_SMOKE_OK"); Gdx.app.exit();
                 }
                 getScreen().render(1f / 60);

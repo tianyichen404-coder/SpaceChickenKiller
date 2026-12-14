@@ -9,6 +9,8 @@ Game Mode > Training teaches Pixel. Use Character to change ships.
 Start Game opens the five-sector campaign. Click a planet, or use Left / Right
 and Enter. Tab changes the difficulty. After a clear, select that planet
 and press B for its boss duel. Duels have independent records.
+Each clear unlocks a cosmetic engine trail: scroll the Character roster, click
+a trail to equip it, and click the same one again to restore stock engines.
 
 Move: WASD. Ability: Left Shift. Pause: Escape. Fire: automatic by default;
 hold Space if you turn it off. Bindings and audiovisual options are in Settings.
@@ -21,6 +23,10 @@ At results: Enter continues, R retries, Escape returns to the chart.
 
 Game Mode > Roguelike Expedition is a separate free-aim survival flight.
 Aim with the mouse, collect XP, choose upgrades and face the commander.
+Daily Flight uses one UTC seed and a rotating starter upgrade. Retry the same
+flight, or return to the menu to refresh the date. Daily bests are per ship.
+Score: 10 per second up to 300 seconds, 50 per kill, 100 per level gained,
+10,000 for victory plus 10 per second remaining under ten minutes.
 
 SAVES
 Campaign progress and settings are local to this Windows account.

@@ -169,6 +169,10 @@ final class NormalLevelArt implements Disposable {
         for (int i = 0; i < maxHp; i++) batch.draw(i < hp ? fullHeart : emptyHeart,
             HUD_HEART_X + i * HUD_HEART_SPACING, HUD_HEART_Y, HUD_HEART_SIZE, HUD_HEART_SIZE);
     }
-    @Override public void dispose() { if (world != null) world.dispose();
-        if (tankArt != null) tankArt.dispose(); for (Texture texture : textures) texture.dispose(); textures.clear(); }
+    @Override public void dispose() {
+        if (world != null) world.dispose();
+        if (tankArt != null) tankArt.dispose();
+        for (Texture texture : textures) texture.dispose();
+        textures.clear();
+    }
 }

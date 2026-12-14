@@ -23,7 +23,7 @@ public final class RogueRenderSmoke {
                 if (frame == 60) capture("01-menu");
                 if (frame == 65) click(800, 455);
                 if (frame == 140) capture("02-game-mode");
-                if (frame == 145) click(1100, 350);
+                if (frame == 145) click(800, 350);
                 if (frame == 195) {
                     require(getScreen() instanceof RogueBattleScreen, "Game Mode launches expedition");
                     rogue = (RogueBattleScreen)getScreen();
@@ -83,7 +83,7 @@ public final class RogueRenderSmoke {
                 if (frame == 375) click(800, 277);
                 if (frame == 430) { require(getScreen() instanceof MenuHubScreen, "Return to menu"); click(800, 455); }
                 if (frame == 490) capture("09-game-mode");
-                if (frame == 510) click(480, 350);
+                if (frame == 510) click(320, 350);
                 if (frame == 565) { require(getScreen() instanceof TutorialBattleScreen, "Game Mode launches training"); capture("10-training"); }
                 if (frame == 570) setScreen(new MenuHubScreen(this));
                 if (frame == 575) { System.out.println("RENDER_SMOKE_OK"); Gdx.app.exit(); }

@@ -329,7 +329,8 @@ public final class RogueRunTest {
         r.beginBossEncounter();
         check(!r.isBossWarningPending() && r.isBossEncounterActive() && r.enemies.get(0).warning == 0,
             "Warning completion releases the Roguelike Boss and its Boss BGM state exactly once");
-        r.enemies.get(0).hp = 0; step(r); check(r.state == RogueRun.State.WON, "Boss death wins run");
+        r.xp = r.xpNeeded();
+        r.enemies.get(0).hp = 0; step(r); check(r.state == RogueRun.State.WON, "Boss victory takes priority over a same-frame level up");
         float time = r.elapsed; step(r); check(r.elapsed == time, "Victory freezes simulation");
         r = new RogueRun(1); r.hp = 1; r.invulnerable = 0;
         r.shots.add(new RogueRun.Shot(r.x, r.y, 0, 0, 1, 1, true)); step(r);

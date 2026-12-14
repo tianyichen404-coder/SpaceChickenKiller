@@ -39,6 +39,19 @@ public final class CampaignTest {
                 if (sector > 1) require(c.hazard.sequence >= 3, "three threshold attacks");
             }
         }
+        for (int i=0; i<5; i++) {
+            java.time.LocalDate day = java.time.LocalDate.of(2026, 12, 13).plusDays(i);
+            DailyFlight daily = new DailyFlight(day, NormalCharacter.DEFAULT, null);
+            RogueRun first = daily.start(), replay = daily.start();
+            require(first.rank(daily.gift) == 1 && first.level == 1 && first.state == RogueRun.State.PLAYING, "daily gift");
+            first.rollUpgradeChoices(); replay.rollUpgradeChoices();
+            require(first.choices.equals(replay.choices), "same daily opening choices");
+            require(daily.seed != new DailyFlight(day.plusDays(1), NormalCharacter.DEFAULT, null).seed, "UTC rollover");
+            first.elapsed = 350;
+            int points = DailyFlight.score(first);
+            first.state = RogueRun.State.WON;
+            require(DailyFlight.score(first) > points, "boss clear bonus");
+        }
         checkHazards();
         checkBreaches();
         for (int sector=1; sector<=5; sector++) for (NormalCharacter ship : NormalCharacter.values())

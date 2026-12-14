@@ -50,10 +50,14 @@ public final class RogueBattleScreen extends ScreenAdapter {
     private int observedMissileLaunchEvents, observedPixelShootEvents, observedXpPickupEvents, observedEmpPickupEvents, observedScoutDeathEvents,
         observedGunnerDeathEvents, observedTankDeathEvents;
 
-    public RogueBattleScreen(Main game) {
+    private final DailyFlight daily;
+    private String dailyResult = "";
+    public RogueBattleScreen(Main game) { this(game, null); }
+    RogueBattleScreen(Main game, DailyFlight daily) {
+        this.daily = daily;
         this.game = game; settings = game.getSettings();
-        NormalCharacter selectedCharacter = game.getSelectedCharacter();
-        run = new RogueRun(System.nanoTime(), selectedCharacter);
+        NormalCharacter selectedCharacter = daily == null ? game.getSelectedCharacter() : daily.pilot;
+        run = daily == null ? new RogueRun(System.nanoTime(), selectedCharacter) : daily.start();
         art = new RogueArt(selectedCharacter);
         projectileArt = new GameplayProjectileArt();
         pauseSettingsPixel = pixelTexture();
@@ -116,7 +120,8 @@ public final class RogueBattleScreen extends ScreenAdapter {
     }
     private void navigate(final boolean restart) {
         navigationQueued = true;
-        Gdx.app.postRunnable(() -> game.setScreen(restart ? new RogueBattleScreen(game) : new MenuHubScreen(game)));
+        Gdx.app.postRunnable(() -> game.setScreen(restart ? new RogueBattleScreen(game, daily == null ? null :
+            new DailyFlight(daily.date, daily.pilot, Gdx.app.getPreferences("space-chicken-killer-daily"))) : new MenuHubScreen(game)));
     }
     private void showPauseSettings() {
         if (run.state != RogueRun.State.PAUSED) return;
@@ -168,6 +173,10 @@ public final class RogueBattleScreen extends ScreenAdapter {
             run.state == RogueRun.State.PLAYING);
         game.getAudio().playHatchlingExplosions(run.hatchlingExplosionEvents - observedHatchlingExplosionEvents);
         observedHatchlingExplosionEvents = run.hatchlingExplosionEvents;
+        if (previousState != run.state && (run.state == RogueRun.State.WON || run.state == RogueRun.State.LOST)) {
+            if (daily != null) dailyResult = daily.finish(run);
+            if (run.state == RogueRun.State.WON) game.getAudio().playSectorClear();
+        }
         previousState = run.state;
         if (bossWarning.isActive()) game.getAudio().setWarningPaused(run.state != RogueRun.State.PLAYING);
         if (bossWarning.isActive() && run.state == RogueRun.State.PLAYING) {
@@ -251,7 +260,11 @@ public final class RogueBattleScreen extends ScreenAdapter {
             projectileArt.drawEnemyProjectile(batch, egg.x, egg.y, run.elapsed,
                 GameplayProjectileArt.ENEMY_PROJECTILE_DISPLAY_SCALE);
         if (run.invulnerable <= 0 || (int)(run.invulnerable * 12) % 2 == 0)
-        art.player(batch, run);
+        {
+            if (run.state != RogueRun.State.LOST)
+                game.campaign().trail().draw(batch, pauseSettingsPixel, run.x, run.y, run.angle, 1f, run.elapsed);
+            art.player(batch, run);
+        }
         batch.end();
 
         blend();
@@ -433,7 +446,7 @@ public final class RogueBattleScreen extends ScreenAdapter {
         shapes.end();
         batch.setProjectionMatrix(hud.getCamera().combined); batch.begin();
         if (run.state == RogueRun.State.PLAYING) {
-            text(normal, "EXPEDITION  /  SECTOR " + run.sector(), 45, 858, CYAN);
+            text(normal, daily == null ? "EXPEDITION  /  SECTOR " + run.sector() : "DAILY  /  " + DailyFlight.score(run) + " PTS", 45, 858, CYAN);
             text(normal, clock() + "   |   " + run.kills + " ELIMINATED", 1140, 858, Color.WHITE);
             text(small, run.abilityName() + " SYSTEM", 1140, 820, CYAN);
             text(small, "RUN COINS  " + run.runCoins, 1140, 786, new Color(1f, .71f, .11f, 1f));
@@ -470,10 +483,11 @@ public final class RogueBattleScreen extends ScreenAdapter {
             boolean paused = run.state == RogueRun.State.PAUSED;
             centered(title, paused ? "FLIGHT PAUSED" : run.state == RogueRun.State.WON ? "SECTOR SECURED" : "SHIP LOST", 670, CYAN);
             centered(normal, clock() + "   /   " + run.kills + " kills   /   Level " + run.level, 580, Color.WHITE);
-            centered(small, paused ? "Restart begins a new expedition with fresh upgrades." : "Every expedition starts with a fresh ship and upgrade roll.", 535, CYAN);
+            centered(small, daily != null ? (paused ? "DAILY  /  " + daily.date + "  /  " + daily.gift.titleFor(daily.pilot) : dailyResult)
+                : paused ? "Restart begins a new expedition with fresh upgrades." : "Every expedition starts with a fresh ship and upgrade roll.", 535, CYAN);
             if (paused) centered(normal, "RESUME", 478, Color.WHITE);
             if (paused) centered(normal, "SETTINGS", 408, Color.WHITE);
-            centered(normal, "NEW EXPEDITION", paused ? 338 : 383, Color.WHITE);
+            centered(normal, daily == null ? "NEW EXPEDITION" : "RETRY DAILY", paused ? 338 : 383, Color.WHITE);
             centered(normal, "MAIN MENU", paused ? 258 : 288, Color.WHITE);
         }
         batch.end(); Gdx.gl.glDisable(GL20.GL_BLEND);

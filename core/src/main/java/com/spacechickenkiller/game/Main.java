@@ -26,9 +26,11 @@ public class Main extends Game {
     CampaignProgress campaign() { return campaign; }
     GameAudio getAudio() { return audio; }
     public NormalCharacter getSelectedCharacter() { return selectedPlayableCharacter; }
-    public void setSelectedCharacter(NormalCharacter character) { if (character == null) return;
+    public void setSelectedCharacter(NormalCharacter character) {
+        if (character == null) return;
         selectedPlayableCharacter = character;
-        if (campaign != null) campaign.choose(character); }
+        if (campaign != null) campaign.choose(character);
+    }
     /** Disposes the previous screen after an instant navigation change. */
     @Override
     public void setScreen(Screen screen) {
@@ -39,8 +41,9 @@ public class Main extends Game {
 
     @Override
     public void dispose() {
+        // Game.dispose() calls hide(). Stop music and detach input while resources are still alive.
+        super.dispose();
         if (getScreen() != null) getScreen().dispose();
         if (audio != null) audio.dispose();
-        super.dispose();
     }
 }

@@ -222,6 +222,8 @@ public final class NormalLevelScreen extends ScreenAdapter {
                 projectileArt.drawFriendlyProjectile(batch, projectile.x, projectile.y, projectile.vx, projectile.vy, controller.elapsed);
             else art.crimsonRocket(batch, projectile);
         }
+        if (!playerDestroying()) game.campaign().trail().draw(batch, pauseSettingsPixel, controller.x, controller.y,
+            com.badlogic.gdx.math.MathUtils.PI/2, 1f, controller.elapsed);
         if (!playerDestroying() || destroyAnimationTime < art.destroyDuration())
             art.player(batch, controller, horizontalMovement, hitAnimationTime, destroyAnimationTime);
         batch.end();

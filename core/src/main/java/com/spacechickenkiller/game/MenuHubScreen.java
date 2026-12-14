@@ -110,7 +110,8 @@ public class MenuHubScreen implements Screen {
     }
     /** Normal progression starts at Level Select. Training is selected from GAME MODE. */
     public void showStartGame() { showLevelSelect(); }
-    public void launchBattle(final boolean rogue) {
+    public void launchBattle(final boolean rogue) { launchBattle(rogue, null); }
+    void launchBattle(final boolean rogue, final DailyFlight daily) {
         if (transitioning) return;
         transitioning = true;
         currentPage.setTouchable(Touchable.disabled);
@@ -120,7 +121,7 @@ public class MenuHubScreen implements Screen {
         fadeOverlay.addAction(Actions.sequence(
             Actions.fadeIn(.7f, Interpolation.fade),
             Actions.run(() -> Gdx.app.postRunnable(() ->
-                game.setScreen(rogue ? new RogueBattleScreen(game) : new TutorialBattleScreen(game))))
+                game.setScreen(rogue ? new RogueBattleScreen(game, daily) : new TutorialBattleScreen(game))))
         ));
     }
     public void showLevelSelect() { showSubmenu(levelSelectPage); }
@@ -145,7 +146,7 @@ public class MenuHubScreen implements Screen {
         hub.cornerHudLayer.setVisible(false); hub.ambientLayer.setVisible(false); hub.characterFlyby.setVisible(false); hub.currentPage = hub.levelSelectPage;
         return hub;
     }
-    public void showGameMode() { showSubmenu(gameModePage); }
+    public void showGameMode() { gameModePage.refresh(); showSubmenu(gameModePage); }
     public void showCharacterSelect() { showSubmenu(characterPage); }
     public void showEncyclopedia() { encyclopediaPage.refreshForCurrentCharacter(); showSubmenu(encyclopediaPage); }
     public void showSettings() { showSubmenu(settingsPage); }
